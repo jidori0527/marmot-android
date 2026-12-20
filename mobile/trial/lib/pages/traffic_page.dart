@@ -12,6 +12,11 @@ import '../models.dart';
 import '../theme.dart';
 import '../widgets.dart';
 
+/// What the chosen span is called: 今日 / 近 7 天 / 近 30 天.
+String trafficSpan(int days) => days == 1
+    ? '今日'
+    : (days == 7 ? '近 7 天' : (days == 30 ? '近 30 天' : '近 $days 天'));
+
 class TrafficPage extends StatelessWidget {
   const TrafficPage({super.key});
 
@@ -27,6 +32,15 @@ class TrafficPage extends StatelessWidget {
             padding: const EdgeInsets.only(bottom: 40),
             children: [
               const PageHeader(title: '流量'),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: SegmentedControl<int>(
+                  values: const [1, 7, 30],
+                  labels: const ['日', '周', '月'],
+                  value: AppState.instance.trafficRangeDays,
+                  onChanged: AppState.instance.setTrafficRangeDays,
+                ),
+              ),
               if (t == null)
                 AppCard(
                   child: Column(
@@ -98,7 +112,9 @@ class _TotalCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '今日流量',
+            AppState.instance.trafficRangeDays == 1
+                ? '今日流量'
+                : trafficSpan(AppState.instance.trafficRangeDays),
             style: TextStyle(
               fontSize: 13,
               color: YamabikoColors.muted(context),
@@ -212,10 +228,6 @@ class _IndexCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cand = candidatesOf(t);
-    var saved = 0;
-    for (final d in t.days) {
-      saved += d.directTotal;
-    }
     void push(Widget page) =>
         Navigator.of(context)
             .push(MaterialPageRoute<void>(builder: (_) => page));
@@ -228,14 +240,16 @@ class _IndexCard extends StatelessWidget {
             _IndexRow(
               icon: Icons.public,
               title: '域名排行',
-              subtitle: '今日 ${t.hosts.length} 个目的地 · 按流量',
+              subtitle:
+                  '${trafficSpan(AppState.instance.trafficRangeDays)} ${t.hosts.length} 个目的地 · 按流量',
               onTap: () => push(const TrafficHostsPage()),
             ),
             const Divider(height: 1, indent: 16, endIndent: 16),
             _IndexRow(
               icon: Icons.apps,
               title: '应用排行',
-              subtitle: '今日 ${t.apps.length} 个应用 · 系统归属',
+              subtitle:
+                  '${trafficSpan(AppState.instance.trafficRangeDays)} ${t.apps.length} 个应用 · 系统归属',
               onTap: () => push(const TrafficAppsPage()),
             ),
             const Divider(height: 1, indent: 16, endIndent: 16),
@@ -250,7 +264,7 @@ class _IndexCard extends StatelessWidget {
               icon: Icons.savings_outlined,
               title: '直连节省',
               subtitle:
-                  '今日已省 ${formatBytes(t.directTotal)} · 近 7 天 ${formatBytes(saved)}',
+                  '已省 ${formatBytes(t.directTotal)} · 账本 ${t.days.length} 天',
               onTap: () => push(const TrafficSavingsPage()),
             ),
             const Divider(height: 1, indent: 16, endIndent: 16),
@@ -556,7 +570,7 @@ class TrafficSavingsPage extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '直连节省（近 7 天）',
+                      '直连节省（账本 ${days.length} 天）',
                       style: TextStyle(
                         fontSize: 13,
                         color: YamabikoColors.muted(context),
@@ -573,7 +587,7 @@ class TrafficSavingsPage extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '今日已省 ${formatBytes(t?.directTotal ?? 0)} · 直连流量不经代理，等量省下',
+                      '${trafficSpan(AppState.instance.trafficRangeDays)}已省 ${formatBytes(t?.directTotal ?? 0)} · 直连流量不经代理，等量省下',
                       style: TextStyle(
                         fontSize: 12,
                         color: YamabikoColors.muted(context),

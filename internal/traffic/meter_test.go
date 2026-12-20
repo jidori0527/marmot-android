@@ -66,38 +66,75 @@ func TestMeterChinaMark(t *testing.T) {
 	}
 }
 
-func TestMeterRollsOverAndKeepsSevenDays(t *testing.T) {
+func TestMeterRollsOverAndKeepsThirtyDays(t *testing.T) {
 	now := at(23)
 	m := New()
 	m.SetNow(func() time.Time { return now })
-	for i := 0; i < 9; i++ {
+	for i := 0; i < 35; i++ {
 		m.Add("9.9.9.9", RouteProxy, 1, 1)
 		now = now.AddDate(0, 0, 1)
 	}
 	m.Add("9.9.9.9", RouteProxy, 1, 1) // and once for the day now on
 	s := m.Snapshot()
-	if s.Day != "2026-12-28" {
+	if s.Day != now.Format(dayLayout) {
 		t.Fatalf("day = %q", s.Day)
 	}
-	if len(s.Days) != 8 { // seven kept + today
+	if len(s.Days) != 31 { // thirty kept + today
 		t.Fatalf("days = %d: %+v", len(s.Days), s.Days)
 	}
-	if s.Days[0].Day != "2026-12-21" || s.Days[7].Day != "2026-12-28" {
-		t.Fatalf("days range = %+v", s.Days)
+	first := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC).AddDate(0, 0, 5).Format(dayLayout)
+	if s.Days[0].Day != first || s.Days[30].Day != now.Format(dayLayout) {
+		t.Fatalf("days range = %q .. %q", s.Days[0].Day, s.Days[30].Day)
 	}
 	if s.Up != 1 || s.Down != 1 {
 		t.Fatalf("today should start fresh: up=%d down=%d", s.Up, s.Down)
 	}
 	var hist uint64
-	for _, d := range s.Days[:7] {
+	for _, d := range s.Days[:30] {
 		hist += d.Up
 	}
-	if hist != 7 {
+	if hist != 30 {
 		t.Fatalf("history up = %d", hist)
 	}
 	// The addresses of a new day start empty: yesterday's host is not today's.
 	if got := s.Hosts[0].Up; got != 1 {
 		t.Fatalf("today's host = %+v", s.Hosts[0])
+	}
+}
+
+func TestMeterRangeAggregatesTheSpan(t *testing.T) {
+	now := at(20)
+	m := New()
+	m.SetNow(func() time.Time { return now })
+	m.Learn("chatgpt.com", []netip.Addr{netip.MustParseAddr("104.18.1.1")})
+	m.Add("104.18.1.1", RouteProxy, 10, 100)
+	m.Add("1.2.3.4", RouteDirect, 5, 50)
+	now = now.AddDate(0, 0, 1)
+	m.Add("104.18.1.1", RouteProxy, 20, 200)
+	m.Add("1.2.3.4", RouteDirect, 1, 2)
+
+	day := m.Range(1)
+	if day.Up != 21 || day.Down != 202 {
+		t.Fatalf("today = %d/%d", day.Up, day.Down)
+	}
+	if len(day.Hosts) != 2 {
+		t.Fatalf("today's hosts = %+v", day.Hosts)
+	}
+	week := m.Range(7)
+	if week.Up != 36 || week.Down != 352 {
+		t.Fatalf("week = %d/%d", week.Up, week.Down)
+	}
+	if week.DirectUp != 6 || week.DirectDown != 52 {
+		t.Fatalf("week direct = %d/%d", week.DirectUp, week.DirectDown)
+	}
+	if len(week.Hosts) != 2 || week.Hosts[0].Host != "chatgpt.com" || week.Hosts[0].Up != 30 || week.Hosts[0].Down != 300 {
+		t.Fatalf("week hosts = %+v", week.Hosts)
+	}
+	if len(week.Days) != 2 || week.Days[0].Day != "2026-12-19" {
+		t.Fatalf("week days = %+v", week.Days)
+	}
+	if week.Hours[20].Up != 36 || week.Hours[20].Down != 352 {
+		t.Fatalf("week hours[20] = %+v", week.Hours[20])
 	}
 }
 

@@ -107,7 +107,7 @@ void main() {
     // 直连节省 opens its own page.
     await tester.tap(find.text('直连节省'));
     await tester.pumpAndSettle();
-    expect(find.text('直连节省（近 7 天）'), findsOneWidget);
+    expect(find.text('直连节省（账本 2 天）'), findsOneWidget);
   });
 
   testWidgets('traffic page without a ledger says so', (tester) async {

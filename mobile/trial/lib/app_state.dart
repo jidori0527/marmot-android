@@ -190,7 +190,13 @@ class AppState extends ChangeNotifier {
   /// (the TCP/TLS stream transport = auto falls back to). Empty: unknown.
   String wireTransport = '';
   List<PathStat> paths = const []; // multi-path session paths (control /status)
-  TrafficSnapshot? traffic; // the day's ledger (control /traffic)
+  // The 流量 page's span: 1 (今日) / 7 (近一周) / 30 (近一月). A new span is
+  // fetched at once while connected; each span keeps its last ledger, so
+  // switching back shows what was already read.
+  int trafficRangeDays = 1;
+  final Map<int, TrafficSnapshot?> _trafficSpans = {};
+  TrafficSnapshot? get traffic => _trafficSpans[trafficRangeDays];
+  set traffic(TrafficSnapshot? s) => _trafficSpans[trafficRangeDays] = s;
   int _trafficTick = 0;
   double downKbps = 0;
   double upKbps = 0;
@@ -1268,15 +1274,30 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _pollTraffic() async {
+    final days = trafficRangeDays;
     try {
-      final raw = await YamabikoCore.tunnelControl('GET', '/traffic', '');
+      final raw = await YamabikoCore.tunnelControl(
+        'GET',
+        days == 1 ? '/traffic' : '/traffic?days=$days',
+        '',
+      );
       if (raw.isEmpty) return;
       final w = jsonDecode(raw);
       if (w is Map && w['status'] == 200) {
         final snap = TrafficSnapshot.tryDecode((w['body'] as String?) ?? '');
-        if (snap != null) traffic = snap;
+        if (snap != null) {
+          _trafficSpans[days] = snap;
+          notifyListeners();
+        }
       }
     } catch (_) {}
+  }
+
+  void setTrafficRangeDays(int v) {
+    if (trafficRangeDays == v) return;
+    trafficRangeDays = v;
+    notifyListeners();
+    if (conn == ConnState.connected) unawaited(_pollTraffic());
   }
 
   void _resetMetrics() {

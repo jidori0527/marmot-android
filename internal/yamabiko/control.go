@@ -233,11 +233,19 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 	mux := http.NewServeMux()
 	if meter != nil {
 		// /traffic: the day's ledger, with its entries the flow table keeps.
+		// ?days=N asks for the ledger over the last N days, today included
+		// (1 = today, the default).
 		mux.HandleFunc("/traffic", func(w http.ResponseWriter, r *http.Request) {
 			if !requireGET(w, r) {
 				return
 			}
-			writeJSON(w, meter.Snapshot())
+			days := 1
+			if q := r.URL.Query().Get("days"); q != "" {
+				if n, err := strconv.Atoi(q); err == nil && n > 0 {
+					days = n
+				}
+			}
+			writeJSON(w, meter.Range(days))
 		})
 		// /flows: the live connections the ledger counts, for the
 		// connections page: who owns each, where to, which way, how much.

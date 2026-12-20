@@ -25,7 +25,9 @@ const (
 	maxNames  = 4096 // address → name entries remembered
 	maxFlows  = 4096 // live flows remembered for app attribution
 	maxApps   = 200  // application names in the day's ledger
-	keepDays  = 7    // days kept besides today
+	keepDays  = 30   // days kept besides today
+	histHosts = 120  // destinations kept for a past day
+	histApps  = 30   // applications kept for a past day
 	dayLayout = "2006-01-02"
 
 	flowAskFor = 2 * time.Second // a flow without an answer is asked again no sooner
@@ -76,6 +78,17 @@ type Host struct {
 	DirectUp   uint64 `json:"direct_up"`
 	DirectDown uint64 `json:"direct_down"`
 	CN         bool   `json:"cn,omitempty"`
+}
+
+// dayLedger is a day once it is past: its totals, the hours it counted and
+// the destinations and applications its bytes went by (the biggest of them,
+// kept bounded). The totals sit at the top level of its JSON.
+type dayLedger struct {
+	Day   string                `json:"day"`
+	count                       // up, down, direct_up, direct_down
+	Hours [24]count             `json:"hours,omitempty"`
+	Hosts map[string]*hostCount `json:"hosts,omitempty"`
+	Apps  map[string]*count     `json:"apps,omitempty"`
 }
 
 // Day is one day's totals.
@@ -144,7 +157,7 @@ type Meter struct {
 	day     string
 	hours   [24]count
 	hosts   map[string]*hostCount // by address (text)
-	history []Day                 // past days, oldest first
+	history []dayLedger           // past days, oldest first
 	names   map[string]string     // address → name
 	labels  map[string]string     // address → who owns it ("Telegram Messenger Network · AS62014")
 	cn      func(netip.Addr) bool
@@ -441,15 +454,15 @@ func (m *Meter) rollLocked(now time.Time) {
 	if d == m.day {
 		return
 	}
-	var today Day
-	today.Day = m.day
+	day := dayLedger{Day: m.day, Hours: m.hours, Hosts: m.hosts, Apps: m.apps}
 	for _, h := range m.hours {
-		today.Up += h.Up
-		today.Down += h.Down
-		today.DirectUp += h.DirectUp
-		today.DirectDown += h.DirectDown
+		day.Up += h.Up
+		day.Down += h.Down
+		day.DirectUp += h.DirectUp
+		day.DirectDown += h.DirectDown
 	}
-	m.history = append(m.history, today)
+	trimDay(&day)
+	m.history = append(m.history, day)
 	if len(m.history) > keepDays {
 		m.history = m.history[len(m.history)-keepDays:]
 	}
@@ -460,26 +473,56 @@ func (m *Meter) rollLocked(now time.Time) {
 	m.apps = map[string]*count{}
 }
 
-// Snapshot is the ledger as the app reads it.
-func (m *Meter) Snapshot() Snapshot {
+// trimDay keeps only the biggest destinations and applications of a past
+// day, so that the history the ledger keeps stays bounded.
+func trimDay(d *dayLedger) {
+	for len(d.Hosts) > histHosts {
+		small, at := "", uint64(0)
+		first := true
+		for ip, h := range d.Hosts {
+			t := h.Up + h.Down
+			if first || t < at {
+				small, at, first = ip, t, false
+			}
+		}
+		delete(d.Hosts, small)
+	}
+	for len(d.Apps) > histApps {
+		small, at := "", uint64(0)
+		first := true
+		for name, c := range d.Apps {
+			t := c.Up + c.Down
+			if first || t < at {
+				small, at, first = name, t, false
+			}
+		}
+		delete(d.Apps, small)
+	}
+}
+
+// Snapshot is the ledger as the app reads it: today.
+func (m *Meter) Snapshot() Snapshot { return m.Range(1) }
+
+// Range is the ledger over the last days days, today included (1 = today):
+// the totals, the hours summed by hour of day, and the destinations and
+// applications of the span, merged. Days lists every day the ledger keeps,
+// oldest first, today last.
+func (m *Meter) Range(days int) Snapshot {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	now := m.now()
-	m.rollLocked(now)
-	s := Snapshot{Day: m.day}
-	for i := range m.hours {
-		h := m.hours[i]
-		s.Hours = append(s.Hours, Hour{
-			Hour: i, Up: h.Up, Down: h.Down,
-			DirectUp: h.DirectUp, DirectDown: h.DirectDown,
-		})
-		s.Up += h.Up
-		s.Down += h.Down
-		s.DirectUp += h.DirectUp
-		s.DirectDown += h.DirectDown
+	m.rollLocked(m.now())
+	if days < 1 {
+		days = 1
 	}
+	if n := len(m.history) + 1; days > n {
+		days = n
+	}
+	s := Snapshot{Day: m.day}
+	var hours [24]count
 	agg := map[string]*Host{}
-	for ip, hc := range m.hosts {
+	apps := map[string]*count{}
+
+	addHost := func(ip string, hc *hostCount) {
 		name := ip
 		if n := m.names[ip]; n != "" {
 			name = n
@@ -498,6 +541,70 @@ func (m *Meter) Snapshot() Snapshot {
 				h.CN = m.cn(a)
 			}
 		}
+	}
+	addApp := func(name string, c *count) {
+		t := apps[name]
+		if t == nil {
+			t = &count{}
+			apps[name] = t
+		}
+		t.Up += c.Up
+		t.Down += c.Down
+		t.DirectUp += c.DirectUp
+		t.DirectDown += c.DirectDown
+	}
+
+	past := m.history[len(m.history)-(days-1):]
+	for i := range past {
+		l := &past[i]
+		s.Up += l.Up
+		s.Down += l.Down
+		s.DirectUp += l.DirectUp
+		s.DirectDown += l.DirectDown
+		for h := range l.Hours {
+			c := &l.Hours[h]
+			hours[h].Up += c.Up
+			hours[h].Down += c.Down
+			hours[h].DirectUp += c.DirectUp
+			hours[h].DirectDown += c.DirectDown
+		}
+		for ip, hc := range l.Hosts {
+			addHost(ip, hc)
+		}
+		for name, c := range l.Apps {
+			addApp(name, c)
+		}
+	}
+	var today Day
+	today.Day = m.day
+	for i := range m.hours {
+		c := &m.hours[i]
+		today.Up += c.Up
+		today.Down += c.Down
+		today.DirectUp += c.DirectUp
+		today.DirectDown += c.DirectDown
+		hours[i].Up += c.Up
+		hours[i].Down += c.Down
+		hours[i].DirectUp += c.DirectUp
+		hours[i].DirectDown += c.DirectDown
+	}
+	s.Up += today.Up
+	s.Down += today.Down
+	s.DirectUp += today.DirectUp
+	s.DirectDown += today.DirectDown
+	for ip, hc := range m.hosts {
+		addHost(ip, hc)
+	}
+	for name, c := range m.apps {
+		addApp(name, c)
+	}
+
+	for i := range hours {
+		h := hours[i]
+		s.Hours = append(s.Hours, Hour{
+			Hour: i, Up: h.Up, Down: h.Down,
+			DirectUp: h.DirectUp, DirectDown: h.DirectDown,
+		})
 	}
 	for name, h := range agg {
 		if _, err := netip.ParseAddr(name); err == nil {
@@ -518,7 +625,7 @@ func (m *Meter) Snapshot() Snapshot {
 	if len(s.Hosts) > 200 {
 		s.Hosts = s.Hosts[:200]
 	}
-	for name, c := range m.apps {
+	for name, c := range apps {
 		if c.Up+c.Down == 0 {
 			continue
 		}
@@ -535,11 +642,10 @@ func (m *Meter) Snapshot() Snapshot {
 	if len(s.Apps) > 60 {
 		s.Apps = s.Apps[:60]
 	}
-	s.Days = append(s.Days, m.history...)
-	s.Days = append(s.Days, Day{
-		Day: m.day, Up: s.Up, Down: s.Down,
-		DirectUp: s.DirectUp, DirectDown: s.DirectDown,
-	})
+	for _, l := range m.history {
+		s.Days = append(s.Days, Day{Day: l.Day, Up: l.Up, Down: l.Down, DirectUp: l.DirectUp, DirectDown: l.DirectDown})
+	}
+	s.Days = append(s.Days, today)
 	return s
 }
 
@@ -550,7 +656,7 @@ type saved struct {
 	Names   map[string]string     `json:"names"`
 	Labels  map[string]string     `json:"labels,omitempty"`
 	Apps    map[string]*count     `json:"apps,omitempty"`
-	History []Day                 `json:"history"`
+	History []dayLedger           `json:"history"`
 }
 
 // Save writes the ledger to path (atomically: beside it, then renamed).
