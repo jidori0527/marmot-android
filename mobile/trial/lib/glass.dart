@@ -8,6 +8,8 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/physics.dart';
+import 'package:flutter/services.dart';
 
 import 'design.dart';
 import 'theme.dart';
@@ -348,3 +350,326 @@ class _SwellState extends State<Swell> {
     );
   }
 }
+
+/// Palette-tinted ambient blobs behind the app. The glass surfaces blur them.
+class LiquidBackdrop extends StatefulWidget {
+  final Widget child;
+  const LiquidBackdrop({super.key, required this.child});
+
+  @override
+  State<LiquidBackdrop> createState() => _LiquidBackdropState();
+}
+
+class _LiquidBackdropState extends State<LiquidBackdrop>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 26),
+    )..repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Design.instance,
+      builder: (context, _) {
+        final t = Design.instance.tokens;
+        final dark = Theme.of(context).brightness == Brightness.dark;
+        if (!t.glass) {
+          // Flat: one calm tone behind white cards, no blobs to bend.
+          return ColoredBox(
+            color: dark ? const Color(0xFF0E1015) : YamabikoColors.field,
+            child: widget.child,
+          );
+        }
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: ColoredBox(
+                color: dark ? YamabikoColors.fieldDark : YamabikoColors.field,
+              ),
+            ),
+            Positioned.fill(
+              child: AnimatedBuilder(
+                animation: _c,
+                builder: (context, _) => CustomPaint(
+                  painter: _BlobPainter(
+                    dark: dark,
+                    accent: YamabikoColors.green,
+                    soft: YamabikoColors.greenSoft,
+                    t: _c.value,
+                  ),
+                ),
+              ),
+            ),
+            widget.child,
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _BlobPainter extends CustomPainter {
+  final bool dark;
+  final Color accent;
+  final Color soft;
+  final double t;
+
+  _BlobPainter({
+    required this.dark,
+    required this.accent,
+    required this.soft,
+    required this.t,
+  });
+
+  void _blob(Canvas canvas, Offset o, double r, Color color) {
+    final paint = Paint()
+      ..shader = RadialGradient(
+        colors: [color, color.withValues(alpha: 0)],
+      ).createShader(Rect.fromCircle(center: o, radius: r));
+    canvas.drawCircle(o, r, paint);
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+    final hue = HSLColor.fromColor(accent).hue;
+    final second = HSLColor.fromColor(accent)
+        .withHue((hue + 48) % 360)
+        .withSaturation(0.55)
+        .toColor();
+    final a1 = dark ? 0.42 : 0.30;
+    final a2 = dark ? 0.30 : 0.22;
+    final a3 = dark ? 0.22 : 0.16;
+
+    _blob(
+      canvas,
+      Offset(w * (0.12 + 0.06 * t), h * (0.08 + 0.05 * t)),
+      w * 0.72,
+      accent.withValues(alpha: a1),
+    );
+    _blob(
+      canvas,
+      Offset(w * (0.92 - 0.05 * t), h * (0.30 + 0.04 * t)),
+      w * 0.62,
+      second.withValues(alpha: a2),
+    );
+    _blob(
+      canvas,
+      Offset(w * (0.55 + 0.06 * t), h * (0.92 - 0.03 * t)),
+      w * 0.80,
+      (dark ? accent : soft).withValues(alpha: a3),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _BlobPainter old) =>
+      old.t != t || old.accent != accent || old.dark != dark;
+}
+
+/// One destination of the floating glass tab bar.
+class GlassTabItem {
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  const GlassTabItem({
+    required this.icon,
+    required this.selectedIcon,
+    required this.label,
+  });
+}
+
+/// A floating liquid-glass tab bar: a capsule that hovers above the bottom
+/// edge, blurring the page behind it. The selected pill slides with a spring.
+class GlassTabBar extends StatelessWidget {
+  final int index;
+  final ValueChanged<int> onSelect;
+  final List<GlassTabItem> items;
+
+  const GlassTabBar({
+    super.key,
+    required this.index,
+    required this.onSelect,
+    required this.items,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, 0, 18, bottom + 10),
+      child: GlassSurface(
+        radius: 30,
+        padding: const EdgeInsets.all(5),
+        margin: EdgeInsets.zero,
+        child: SizedBox(
+          height: 56,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: _SpringLens(index: index, count: items.length),
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    Expanded(
+                      child: _TabButton(
+                        item: items[i],
+                        selected: i == index,
+                        onTap: () => onSelect(i),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _TabButton extends StatelessWidget {
+  final GlassTabItem item;
+  final bool selected;
+  final VoidCallback onTap;
+  const _TabButton({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = YamabikoColors.green;
+    final color = selected ? accent : YamabikoColors.greyText;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        onTap();
+      },
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(selected ? item.selectedIcon : item.icon, size: 22, color: color),
+          const SizedBox(height: 3),
+          Text(
+            item.label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The glass lens under the selected tab; slides with a damped spring.
+class _SpringLens extends StatefulWidget {
+  final int index;
+  final int count;
+  const _SpringLens({required this.index, required this.count});
+
+  @override
+  State<_SpringLens> createState() => _SpringLensState();
+}
+
+class _SpringLensState extends State<_SpringLens>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c;
+
+  @override
+  void initState() {
+    super.initState();
+    _c = AnimationController.unbounded(vsync: this, value: widget.index.toDouble());
+  }
+
+  @override
+  void didUpdateWidget(covariant _SpringLens old) {
+    super.didUpdateWidget(old);
+    if (old.index != widget.index) {
+      _c.animateWith(
+        SpringSimulation(
+          const SpringDescription(mass: 1, stiffness: 300, damping: 24),
+          _c.value,
+          widget.index.toDouble(),
+          _c.velocity,
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (context, _) {
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth / widget.count;
+            final left =
+                _c.value.clamp(0.0, (widget.count - 1).toDouble()) * w;
+            return Stack(
+              children: [
+                Positioned(
+                  left: left,
+                  top: 0,
+                  bottom: 0,
+                  width: w,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(25),
+                      color: dark
+                          ? Colors.white.withValues(alpha: 0.12)
+                          : Colors.white.withValues(alpha: 0.85),
+                      border: Border.all(
+                        color: Colors.white.withValues(
+                          alpha: dark ? 0.16 : 0.9,
+                        ),
+                        width: 1,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(
+                            alpha: dark ? 0.25 : 0.06,
+                          ),
+                          blurRadius: 10,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+}
+

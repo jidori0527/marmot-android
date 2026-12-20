@@ -190,9 +190,10 @@ class _MainShellState extends State<MainShell> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
-      body: GlassBackdrop(
+      extendBody: true,
+      backgroundColor: Colors.transparent,
+      body: LiquidBackdrop(
         child: IndexedStack(
           index: _index,
           children: [
@@ -201,68 +202,34 @@ class _MainShellState extends State<MainShell> {
           ],
         ),
       ),
-      bottomNavigationBar: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: kContentMaxWidth),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: dark ? YamabikoColors.cardDark : Colors.white,
-                borderRadius: BorderRadius.circular(30),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: dark ? 0.45 : 0.06),
-                    offset: const Offset(0, 1),
-                    blurRadius: 1,
-                  ),
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: dark ? 0.45 : 0.10),
-                    offset: const Offset(0, 10),
-                    blurRadius: 24,
-                    spreadRadius: -4,
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(30),
-                child: NavigationBar(
-                  selectedIndex: _index,
-                  onDestinationSelected: (i) {
-                    HapticFeedback.selectionClick();
-                    setState(() => _index = i);
-                  },
-                  height: 64,
-                  elevation: 0,
-                  backgroundColor: Colors.transparent,
-                  indicatorColor: YamabikoColors.greenSoft,
-                  surfaceTintColor: Colors.transparent,
-                  labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.grid_view_rounded),
-                      label: '仪表盘',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.show_chart),
-                      label: '流量',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.public),
-                      label: '代理',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.settings_outlined),
-                      selectedIcon: Icon(Icons.settings),
-                      label: '设置',
-                    ),
-                  ],
-                ),
-              ),
-            ),
+      bottomNavigationBar: GlassTabBar(
+        index: _index,
+        onSelect: (i) {
+          HapticFeedback.selectionClick();
+          setState(() => _index = i);
+        },
+        items: const [
+          GlassTabItem(
+            icon: Icons.grid_view_rounded,
+            selectedIcon: Icons.grid_view_rounded,
+            label: '仪表盘',
           ),
-        ),
+          GlassTabItem(
+            icon: Icons.show_chart,
+            selectedIcon: Icons.show_chart,
+            label: '流量',
+          ),
+          GlassTabItem(
+            icon: Icons.public,
+            selectedIcon: Icons.public,
+            label: '代理',
+          ),
+          GlassTabItem(
+            icon: Icons.settings_outlined,
+            selectedIcon: Icons.settings,
+            label: '设置',
+          ),
+        ],
       ),
     );
   }

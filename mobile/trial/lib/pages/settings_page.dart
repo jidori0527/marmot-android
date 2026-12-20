@@ -41,7 +41,7 @@ class _SettingsPageState extends State<SettingsPage> {
               const PageHeader(title: '设置'),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.only(bottom: 28),
+                  padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom + 104),
                   children: [
                     const _SectionLabel('外观与主题'),
                     AppCard(

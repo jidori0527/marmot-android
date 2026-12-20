@@ -70,7 +70,7 @@ class _RunPageState extends State<RunPage> {
 
   Widget _overview(AppState s, NodeConfig? node, StatsSnapshot? stats) {
     return ListView(
-      padding: const EdgeInsets.only(top: 4, bottom: 40),
+      padding: const EdgeInsets.only(top: 4, bottom: 104),
       children: [
         if (s.updateAvailable != null)
           Padding(
