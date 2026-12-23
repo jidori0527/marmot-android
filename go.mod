@@ -3,7 +3,7 @@ module github.com/AFK-in-RL/yamabiko
 go 1.27.3
 
 require (
-	github.com/AFK-in-RL/tsubasa v1.301.1
+	github.com/AFK-in-RL/tsubasa v1.310.34
 	github.com/sagernet/gvisor v0.0.0-20250811.0-sing-box-mod.1
 	golang.org/x/net v0.65.0
 	golang.org/x/sys v0.51.0

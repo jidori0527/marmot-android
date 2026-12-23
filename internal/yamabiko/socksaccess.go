@@ -186,14 +186,14 @@ func writeCheckedConfig(cfgPath, text string) error {
 	if err != nil {
 		return fmt.Errorf("the config would be invalid: %w", err)
 	}
-	return conf.WriteFileAtomic(cfgPath, []byte(text), 0o600)
+	return writeFileAtomic(cfgPath, []byte(text), 0o600)
 }
 
 // socksLinks are the links a device on this network imports a key with:
 // socks5:// and http:// for each of this machine's LAN addresses, or none
 // when the proxy listens on loopback alone.
 func socksLinks(d *conf.Doc, name, key string) []string {
-	listen := strings.TrimSpace(d.Str("socks-listen", ""))
+	listen := proxyListen(d)
 	host, port, err := net.SplitHostPort(listen)
 	if listen == "" || err != nil {
 		return nil

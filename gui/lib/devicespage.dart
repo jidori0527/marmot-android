@@ -180,7 +180,7 @@ class _DevicesViewState extends State<DevicesView> {
         _open = name;
         _link = 0;
         _plain = false;
-        _note = tr('A key for {name} is made, and in effect.', {'name': name});
+        _note = tr('The key for {name} is ready to use.', {'name': name});
         _noteOk = true;
       });
     } catch (e) {
@@ -424,9 +424,9 @@ class _DevicesViewState extends State<DevicesView> {
         decoration:
             BoxDecoration(border: Border(top: BorderSide(color: context.rule))),
         child: Text(
-            tr('There is no address to give this device yet: the entry is '
-                'not one other devices reach, or this machine is on no '
-                'private network now.'),
+            tr('There is no address to give this device yet: other devices '
+                'cannot reach the entry, or this machine is not on a private '
+                'network now.'),
             key: const ValueKey('device-no-links'),
             style: soft),
       );
@@ -517,7 +517,7 @@ class _DevicesViewState extends State<DevicesView> {
                           ? Icons.visibility_off_outlined
                           : Icons.visibility_outlined,
                       size: 16),
-                  label: Text(_plain ? tr('Cover the key') : tr('Show'))),
+                  label: Text(_plain ? tr('Hide the key') : tr('Show'))),
             ]),
             const SizedBox(height: 8),
             Text(

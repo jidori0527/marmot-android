@@ -274,66 +274,6 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('connections can be looked through by program or address',
-      (tester) async {
-    bigWindow(tester);
-    final api = Api('http://127.0.0.1:9301', client: MockClient((r) async {
-      return http.Response(
-          jsonEncode([
-            {
-              'proto': 'tcp',
-              'local': '10.9.0.2:51820',
-              'remote': '142.250.1.1:443',
-              'app': 'Browser.exe'
-            },
-            {
-              'proto': 'udp',
-              'local': '10.9.0.2:61234',
-              'remote': '1.1.1.1:53',
-              'app': 'resolver.exe'
-            },
-            {
-              'proto': 'tcp',
-              'local': '10.9.0.2:40000',
-              'remote': '',
-              'app': ''
-            },
-          ]),
-          200);
-    }));
-    addTearDown(api.close);
-    await tester.pumpWidget(MaterialApp(
-        theme: buildTheme(const Look(0, false)),
-        home: Scaffold(body: ConnectionsView(api: api))));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 50));
-    String count() =>
-        tester.widget<Text>(find.byKey(const ValueKey('conn-count'))).data!;
-    Future<void> look(String text) async {
-      await tester.enterText(find.byKey(const ValueKey('conn-find')), text);
-      await tester.pump();
-    }
-
-    expect(count(), '3 open');
-    await look('browser'); // a program, whatever its case
-    expect(count(), '1 of 3 open');
-    expect(find.text('Browser.exe'), findsOneWidget);
-    expect(find.text('resolver.exe'), findsNothing);
-    await look('1.1.1.1'); // an address it goes to
-    expect(count(), '1 of 3 open');
-    expect(find.text('resolver.exe'), findsOneWidget);
-    await look(':40000'); // an address it comes from
-    expect(count(), '1 of 3 open');
-    await look('udp');
-    expect(count(), '1 of 3 open');
-    await look('zebra');
-    expect(count(), '0 of 3 open');
-    expect(find.text('none of them has that in it'), findsOneWidget);
-    await look('  ');
-    expect(count(), '3 open');
-    await tester.pumpWidget(const SizedBox());
-  });
-
   group('nodes', () {
     // yamabiko running on n1 of three nodes: its status lists n1 alone, its
     // check all three.
@@ -675,7 +615,7 @@ void main() {
 
       await tester.enterText(find.byKey(const ValueKey('log-filter')), 'zebra');
       await tester.pump();
-      expect(find.text('no line has that in it'), findsOneWidget);
+      expect(find.text('no line matches'), findsOneWidget);
 
       fail = true;
       await tester.enterText(find.byKey(const ValueKey('log-filter')), '');

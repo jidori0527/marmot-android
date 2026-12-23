@@ -870,21 +870,22 @@ class FlowRow {
   factory FlowRow.fromJson(Map<String, dynamic> j) => FlowRow(
     proto: '${j['proto'] ?? ''}',
     local: '${j['local'] ?? ''}',
-    remote: '${j['remote'] ?? ''}',
-    route: '${j['route'] ?? ''}',
+    remote: '${j['remote'] ?? j['addr'] ?? ''}',
+    route: '${j['route'] ?? ((j['exit'] ?? '') == '' ? 'direct' : j['exit'])}',
     app: '${j['app'] ?? ''}',
-    host: '${j['host'] ?? ''}',
+    host: '${j['host'] ?? j['name'] ?? ''}',
     up: (j['up'] as num?)?.toInt() ?? 0,
     down: (j['down'] as num?)?.toInt() ?? 0,
-    seenMs: (j['seen_ms'] as num?)?.toInt() ?? 0,
+    seenMs: ((j['seen_ms'] ?? j['age_ms']) as num?)?.toInt() ?? 0,
   );
 
   static List<FlowRow> listFrom(String body) {
     try {
       final j = jsonDecode(body);
-      if (j is! List) return const [];
+      final rows = j is Map ? j['flows'] : j;
+      if (rows is! List) return const [];
       final out = <FlowRow>[];
-      for (final e in j) {
+      for (final e in rows) {
         if (e is Map) out.add(FlowRow.fromJson(e.cast<String, dynamic>()));
       }
       return out;

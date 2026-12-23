@@ -18,6 +18,8 @@ import 'package:yamabiko_gui/rail.dart';
 import 'package:yamabiko_gui/theme.dart';
 import 'package:yamabiko_gui/windowbar.dart';
 
+import 'start_test.dart' show Starter;
+
 // Set with --dart-define=PREVIEW=<directory> to write pictures of the panel
 // there; the tests that draw them are skipped otherwise.
 const String previewDir = String.fromEnvironment('PREVIEW');
@@ -28,10 +30,147 @@ const exits = [
   'omiya=203.0.113.9:443'
 ];
 
+/// What is under way after [n] looks, a second apart (GET /flows).
+Map<String, dynamic> flowsJson(int n) => {
+      'at_ms': 1000 * n,
+      'flows': [
+        for (final (i, (app, name, site, addr, exit, lane, down, up, problem))
+            in const [
+          (
+            'browser.exe',
+            'rr3.video.example',
+            'video.example',
+            '203.0.113.20:443',
+            'tokyo',
+            '',
+            610000,
+            9000,
+            ''
+          ),
+          (
+            'browser.exe',
+            'rr3.video.example',
+            'video.example',
+            '203.0.113.21:443',
+            'tokyo',
+            '',
+            12000,
+            800,
+            ''
+          ),
+          (
+            'browser.exe',
+            'www.video.example',
+            'video.example',
+            '203.0.113.22:443',
+            'tokyo',
+            '',
+            0,
+            0,
+            ''
+          ),
+          (
+            'browser.exe',
+            'docs.example',
+            'docs.example',
+            '203.0.113.30:443',
+            'tokyo',
+            '',
+            3100,
+            5200,
+            ''
+          ),
+          (
+            'browser.exe',
+            'news.example',
+            'news.example',
+            '198.51.100.4:443',
+            '',
+            '',
+            0,
+            0,
+            ''
+          ),
+          (
+            'browser.exe',
+            'archive.example',
+            'archive.example',
+            '203.0.113.77:443',
+            'tokyo',
+            '',
+            0,
+            0,
+            'stream: reset'
+          ),
+          (
+            'music.exe',
+            'audio.stream.example',
+            'stream.example',
+            '203.0.113.40:4070',
+            'sendai',
+            'media',
+            41000,
+            600,
+            ''
+          ),
+          (
+            'chat.exe',
+            'gateway.chat.example',
+            'chat.example',
+            '203.0.113.50:443',
+            'tokyo',
+            '',
+            900,
+            350,
+            ''
+          ),
+          ('chat.exe', '', '', '203.0.113.51:3478', 'tokyo', '', 0, 0, ''),
+          (
+            'updater.exe',
+            'dl.vendor.example',
+            'vendor.example',
+            '198.51.100.9:443',
+            '',
+            '',
+            0,
+            0,
+            ''
+          ),
+          (
+            'updater.exe',
+            'dl.vendor.example',
+            'vendor.example',
+            '198.51.100.10:443',
+            '',
+            '',
+            0,
+            0,
+            'no answer'
+          ),
+        ].indexed)
+          {
+            'id': '$i',
+            'app': app,
+            'exe': 'C:\\Programs\\$app',
+            'name': name,
+            'site': site,
+            'addr': addr,
+            'exit': exit,
+            'lane': lane,
+            'counted': exit.isNotEmpty,
+            'down': 40 * down + n * down,
+            'up': 40 * up + n * up,
+            'problem': problem,
+            'age_ms': 1000 * n,
+            'idle_ms': 0
+          }
+      ]
+    };
+
 Map<String, dynamic> statusJson({bool tracks = false, bool hops = false}) => {
       'active': exits[1],
       'exits': exits,
-      'version': '1.0.0-rc.1',
+      'version': '310.34',
       'stats': {
         'rtt_ms': 56.2,
         'min_rtt_ms': 53.0,
@@ -71,7 +210,8 @@ Map<String, dynamic> statusJson({bool tracks = false, bool hops = false}) => {
             'id': 0,
             'active': true,
             'dead': false,
-            'loss': 0.031,
+            'loss': 0.0,
+            'loss_in': 0.031,
             'rtt_ms': 55,
             'sent': 5210,
             'received': 5004
@@ -80,7 +220,8 @@ Map<String, dynamic> statusJson({bool tracks = false, bool hops = false}) => {
             'id': 1,
             'active': false,
             'dead': false,
-            'loss': 0.147,
+            'loss': 0.002,
+            'loss_in': 0.147,
             'rtt_ms': 89,
             'sent': 310,
             'received': 262
@@ -89,7 +230,8 @@ Map<String, dynamic> statusJson({bool tracks = false, bool hops = false}) => {
             'id': 2,
             'active': true,
             'dead': false,
-            'loss': 0.028,
+            'loss': 0.0,
+            'loss_in': 0.028,
             'rtt_ms': 53,
             'sent': 5198,
             'received': 5011
@@ -192,7 +334,7 @@ const fieldsJson = <String, dynamic>{
   'nodes': [
     'tsubasa://pw1@203.0.113.10:443?obfs=tls#sendai',
     'tsubasa://pw2@203.0.113.7:443?look=quic&sni=www.example.org#tokyo',
-    'tsubasa://pw3@203.0.113.9:443?transport=tcp&sni=www.example.com#omiya',
+    'tsubasa://pw3@203.0.113.9:443?transport=faketcp&look=tls&sni=www.example.com#omiya',
   ],
   'node_specs': [
     {
@@ -219,11 +361,11 @@ const fieldsJson = <String, dynamic>{
       'name': 'omiya',
       'server': '203.0.113.9:443',
       'password': 'pw3',
-      'transport': 'tcp',
+      'transport': 'faketcp',
       'obfs': false,
       'obfs_prefix': '',
       'sni': 'www.example.com',
-      'look': ''
+      'look': 'tls'
     },
   ],
   'sub_url': 'https://sub.example/list',
@@ -241,6 +383,7 @@ const fieldsJson = <String, dynamic>{
   'tun': 'yamabiko0',
   'tun_mtu': 1380,
   'mtu': 1452,
+  'mode': '',
   'socks_listen': '',
   'dns': ['1.1.1.1', '8.8.8.8'],
   'fec_enabled': true,
@@ -249,7 +392,6 @@ const fieldsJson = <String, dynamic>{
   'fec_target': 0.001,
   'fec_harq': true,
   'cc_enabled': false,
-  'cc_compete': false,
   'obfs_enabled': true,
   'obfs_prefix': 'tls',
   'look': 'none',
@@ -342,6 +484,43 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('the version of the core that runs stands by its name',
+      (tester) async {
+    bigWindow(tester);
+    // The panel's own is what pubspec.yaml has, written as a release is.
+    await tester.runAsync(loadPanelVersion);
+    final own = RegExp(r'version: (\d+)\.(\d+)\.')
+        .firstMatch(File('pubspec.yaml').readAsStringSync())!;
+    expect(panelVersion, '${own[1]}.${own[2]!.padLeft(2, '0')}');
+    addTearDown(() => panelVersion = '');
+    panelVersion = '310.07';
+
+    var up = true;
+    final api = Api('http://127.0.0.1:9301',
+        client: MockClient((r) async => !up
+            ? http.Response('', 503)
+            : http.Response(
+                r.url.path == '/status' ? jsonEncode(statusJson()) : '[]',
+                200)));
+    addTearDown(api.close);
+    await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(const Look(0, false)),
+        home: HomeShell(api: api, findLauncher: false)));
+    String shown() =>
+        tester.widget<Text>(find.byKey(const ValueKey('version'))).data!;
+    expect(shown(), '310.07'); // nothing has answered yet
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(shown(), '310.34');
+    expect(find.byTooltip('yamabiko 310.34 · panel 310.07'), findsOneWidget);
+    up = false;
+    for (var i = 0; i < 8; i++) {
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(shown(), '310.07');
+    expect(find.byTooltip('panel 310.07'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   addressFromCheck();
   startingTheCore();
   trafficFigures();
@@ -367,6 +546,155 @@ void main() {
         ['In service', 'Standby', 'In service', 'Out of service']);
     expect(s.tracks[3].loss, isNull);
     expect(Status.fromJson(statusJson()).tracks, isEmpty);
+    // A core that names no servers: the one in use, with those tracks.
+    expect(s.servers.map((r) => (r.name, r.inUse, r.tracks.length)),
+        [('tokyo', true, 4)]);
+    expect(s.timetabled, isTrue);
+    expect(Status.fromJson(statusJson()).servers, isEmpty);
+  });
+
+  test('the servers that run are read each with its tracks', () {
+    final j = statusJson()
+      ..['servers'] = [
+        {
+          'name': 'tokyo=203.0.113.7:443',
+          'in_use': true,
+          'rtt_ms': 46,
+          'connections': 9,
+          'paths': [
+            {'id': 0, 'active': true, 'rtt_ms': 46, 'sent': 1, 'received': 2}
+          ]
+        },
+        {
+          'name': 'sendai',
+          'lanes': ['media', 'work'],
+          'rtt_ms': 31,
+          'paths': [
+            {'id': 0, 'active': true, 'rtt_ms': 31, 'loss': 0.01},
+            {'id': 1, 'dead': true},
+            // Traffic comes on it and none goes: it is in service.
+            {'id': 2, 'active_in': true, 'loss': 0, 'loss_in': 0.062},
+          ]
+        },
+      ];
+    final s = Status.fromJson(j);
+    expect(
+        s.servers.map((r) =>
+            (r.name, r.inUse, r.lanes.join(','), r.rttMs, r.connections)),
+        [
+          ('tokyo', true, '', 46, 9),
+          ('sendai', false, 'media,work', 31, null)
+        ]);
+    expect(s.servers[1].tracks.map((t) => t.state),
+        ['In service', 'Out of service', 'In service']);
+    expect([s.servers[1].tracks[0].lost, s.servers[1].tracks[2].lost],
+        ['1.0 % lost', 'lost ↑0.0 ↓6.2 %']);
+    expect(s.servers[1].keyOf(s.servers[1].tracks[1]), 'sendai#1');
+    expect(s.timetabled, isTrue);
+    // One server of one track: the station sign says all of it.
+    j['servers'] = [(j['servers'] as List).first];
+    expect(Status.fromJson(j).timetabled, isFalse);
+  });
+
+  testWidgets('each server is a column of the timetable, its tracks its rows',
+      (tester) async {
+    bigWindow(tester);
+    Track t(int id, {bool active = true}) => Track(
+        id: id,
+        active: active,
+        dead: false,
+        loss: 0,
+        rttMs: 40 + id,
+        sent: 0,
+        received: 0);
+    await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(const Look(0, false)),
+        home: Scaffold(
+            body: SizedBox(
+                width: 1000,
+                child: TrackBoard([
+                  ServerRun(name: 'tokyo', inUse: true, tracks: [t(0), t(1)]),
+                  ServerRun(
+                      name: 'sendai', lanes: const ['media'], tracks: [t(0)]),
+                  ServerRun(
+                      name: 'omiya',
+                      lanes: const ['work'],
+                      tracks: [t(0, active: false)]),
+                ])))));
+    expect(find.byType(TrackBoard), findsOneWidget);
+    for (final n in ['tokyo', 'sendai', 'omiya']) {
+      expect(find.byKey(ValueKey('timetable:$n')), findsOneWidget);
+      expect(find.text('for $n'), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('track:tokyo#1')), findsOneWidget);
+    expect(find.text('In use'), findsOneWidget);
+    expect(find.text('media'), findsOneWidget);
+    // How several tracks are used is remarked on where a server has several.
+    expect(find.text('Remarks'), findsOneWidget);
+    // Three columns fit 1000 pixels side by side: one row of them.
+    final tops = {
+      for (final n in ['tokyo', 'sendai', 'omiya'])
+        tester.getTopLeft(find.byKey(ValueKey('timetable:$n'))).dy
+    };
+    expect(tops.length, 1);
+    // Narrower, they wrap: two rows, two and one.
+    await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(const Look(0, false)),
+        home: Scaffold(
+            body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                    width: 700,
+                    child: TrackBoard([
+                      ServerRun(name: 'tokyo', inUse: true, tracks: [t(0)]),
+                      ServerRun(name: 'sendai', tracks: [t(0)]),
+                      ServerRun(name: 'omiya', tracks: [t(0)]),
+                    ]))))));
+    final rows = {
+      for (final n in ['tokyo', 'sendai', 'omiya'])
+        tester.getTopLeft(find.byKey(ValueKey('timetable:$n'))).dy
+    };
+    expect(rows.length, 2);
+    expect(find.text('Remarks'), findsNothing);
+  });
+
+  testWidgets('a server\'s band has the score of its line', (tester) async {
+    bigWindow(tester);
+    Map<String, dynamic> server(String name, int? score) => {
+          'name': name,
+          'rtt_ms': 53,
+          'score': score,
+          'paths': [
+            {'id': 0, 'active': true, 'rtt_ms': 53}
+          ]
+        };
+    // One server with one track has its timetable once there is a score.
+    Status of(List<Map<String, dynamic>> servers) =>
+        Status.fromJson(statusJson()..['servers'] = servers);
+    expect(of([server('tokyo', null)]).timetabled, isFalse);
+    expect(of([server('tokyo', 0)]).timetabled, isTrue);
+
+    await tester.pumpWidget(MaterialApp(
+        theme: buildTheme(const Look(0, false)),
+        home: Scaffold(
+            body: TrackBoard(
+                of([server('tokyo', 97), server('omiya', null)]).servers))));
+    Finder on(String name, String text) => find.descendant(
+        of: find.byKey(ValueKey('timetable:$name')),
+        matching: find.text(text, findRichText: true));
+    expect(on('tokyo', '97 / 100'), findsOneWidget);
+    expect(on('omiya', '53 ms'), findsOneWidget); // nothing measured yet
+  });
+
+  // A proxy has one server and says how that one is beside the rest.
+  test('the score of a core that lists no servers is that of the one in use',
+      () {
+    final j = statusJson()
+      ..['paths'] = [
+        {'id': 0, 'active': true, 'rtt_ms': 46}
+      ]
+      ..['score'] = 88;
+    expect(Status.fromJson(j).servers.single.score, 88);
   });
 
   test('an exit check reads as normal, delayed or suspended', () {
@@ -576,7 +904,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     CarriedPainter drawn(int track) => tester
-        .widget<CustomPaint>(find.byKey(ValueKey('carried:$track')))
+        .widget<CustomPaint>(find.byKey(ValueKey('carried:tokyo#$track')))
         .painter! as CarriedPainter;
     // One poll: nothing to take a difference of.
     expect(drawn(0).samples, isEmpty);
@@ -628,22 +956,35 @@ void main() {
         '$fonts/Roboto-Black.ttf'
       ]);
       await load('MaterialIcons', ['$fonts/MaterialIcons-Regular.otf']);
-      await load('Noto Sans JP', [r'C:\Windows\Fonts\NotoSansJP-VF.ttf']);
-      await load('Noto Sans SC', [r'C:\Windows\Fonts\NotoSansSC-VF.ttf']);
-      await load('Consolas', [r'C:\Windows\Fonts\consola.ttf']);
+      // Every family asked for before the one that has a sign: one without a
+      // font here is drawn in the tests' own, whose few signs include 中.
+      const windows = r'C:\Windows\Fonts';
+      await load('Segoe UI', ['$windows/segoeui.ttf', '$windows/segoeuib.ttf']);
+      await load(
+          'Yu Gothic UI', ['$windows/YuGothR.ttc', '$windows/YuGothB.ttc']);
+      await load(
+          'Microsoft YaHei UI', ['$windows/msyh.ttc', '$windows/msyhbd.ttc']);
+      await load('Consolas', ['$windows/consola.ttf']);
     });
 
     Future<void> picture(WidgetTester tester, String name, Look l,
         {int tab = 0,
         Size size = const Size(1180, 860),
         WindowControls? window,
+        CoreLauncher? launcher,
+        bool alive = true,
+        (String, String)? waiting,
         Future<void> Function(WidgetTester)? then}) async {
       bigWindow(tester, size);
       var polls = 0;
       var down = 3 * 1024 * 1024 * 1024, up = 12 * 1024 * 1024;
       var at = DateTime(2026, 1, 1, 12);
       final counted = List.filled(4, (0, 0)); // each track's (sent, received)
+      final counted2 = List.filled(2, 0); // the second server's, received
+      void carry2(int track, num received) =>
+          counted2[track] += received.round();
       final api = Api('http://127.0.0.1:9301', client: MockClient((r) async {
+        if (!alive) throw http.ClientException('connection refused');
         switch (r.url.path) {
           case '/status':
             // A minute and a half of traffic that rises and falls, ending on
@@ -658,6 +999,9 @@ void main() {
             down += moreDown;
             up += moreUp;
             final j = statusJson(tracks: true, hops: true);
+            if (waiting != null) {
+              j['waiting'] = {'name': waiting.$1, 'problem': waiting.$2};
+            }
             (j['stats'] as Map<String, dynamic>)
               ..['bytes_down'] = down
               ..['bytes_up'] = up;
@@ -683,7 +1027,40 @@ void main() {
             }
             // The pictures show a configuration with lanes: two in service,
             // and one whose node is the exit that has not answered.
-            j['version'] = '1.0.0-rc.2.5';
+            // Two servers run: the one in use, which the work lane is set
+            // to too, and the media lane's, of two tracks of its own.
+            carry2(0, moreDown / 1300 * 0.20);
+            carry2(1, moreDown / 1300 * 0.04);
+            j['servers'] = [
+              {
+                'name': exits[1],
+                'in_use': true,
+                'lanes': ['work'],
+                'rtt_ms': 53,
+                'connections': 37,
+                'score': 93,
+                'paths': paths
+              },
+              {
+                'name': 'sendai',
+                'lanes': ['media'],
+                'rtt_ms': 31,
+                'connections': 12,
+                'score': 98,
+                'paths': [
+                  for (var i = 0; i < 2; i++)
+                    {
+                      'id': i,
+                      'active': i == 0,
+                      'loss': 0.0,
+                      'loss_in': i == 0 ? 0.004 : 0.0,
+                      'rtt_ms': 31 + 6 * i,
+                      'sent': counted2[i] ~/ 8,
+                      'received': counted2[i]
+                    }
+                ]
+              },
+            ];
             j['lanes'] = [
               {
                 'name': 'media',
@@ -732,25 +1109,8 @@ void main() {
           case '/socks/qr':
             return http.Response.bytes(
                 File('test/qr-sample.png').readAsBytesSync(), 200);
-          case '/connections':
-            return http.Response(
-                jsonEncode([
-                  {
-                    'proto': 'tcp',
-                    'local': '10.9.0.2:51820',
-                    'remote': '142.250.1.1:443',
-                    'pid': 4120,
-                    'app': 'browser.exe'
-                  },
-                  {
-                    'proto': 'udp',
-                    'local': '10.9.0.2:61234',
-                    'remote': '1.1.1.1:53',
-                    'pid': 912,
-                    'app': 'resolver.exe'
-                  },
-                ]),
-                200);
+          case '/flows':
+            return http.Response(jsonEncode(flowsJson(polls)), 200);
           case '/config/fields':
             return http.Response(jsonEncode(fieldsJson), 200);
         }
@@ -763,7 +1123,12 @@ void main() {
           child: MaterialApp(
               debugShowCheckedModeBanner: false,
               theme: buildTheme(l),
-              home: HomeShell(api: api, now: () => at, window: window))));
+              home: HomeShell(
+                  api: api,
+                  now: () => at,
+                  window: window,
+                  launcher: launcher,
+                  findLauncher: false))));
       await tester.pump();
       // Pictures are decoded off the test's clock: have the logo ready.
       await tester.runAsync(() => precacheImage(
@@ -807,8 +1172,22 @@ void main() {
         'service, on a wide window',
         (t) => picture(t, 'service-wide', const Look(0, false),
             size: const Size(1680, 1240)));
-    testWidgets('service, by night',
-        (t) => picture(t, 'service-night', const Look(0, true)));
+    for (final l in [Lang.zh, Lang.ja]) {
+      testWidgets('service, the whole page in ${l.name}', (t) async {
+        lang.value = l;
+        addTearDown(() => lang.value = Lang.en);
+        await picture(t, 'service-whole-${l.name}', const Look(5, false),
+            size: const Size(1180, 1240));
+      });
+    }
+    testWidgets(
+        'service, by night',
+        (t) => picture(t, 'service-night', const Look(0, true),
+            size: const Size(1180, 1040)));
+    testWidgets(
+        'service, on a narrow window',
+        (t) => picture(t, 'service-narrow', const Look(3, false),
+            size: const Size(820, 1400)));
     // The panel as its own title bar, in Chinese.
     testWidgets('service, without a title bar of the system\'s', (t) async {
       lang.value = Lang.zh;
@@ -821,6 +1200,34 @@ void main() {
               startDrag: () {},
               maximized: ValueNotifier<bool>(false)));
     });
+    for (final l in [Lang.en, Lang.zh, Lang.ja]) {
+      testWidgets('a first start, in ${l.name}', (t) async {
+        lang.value = l;
+        addTearDown(() => lang.value = Lang.en);
+        await picture(t, 'first-${l.name}', const Look(0, false),
+            size: const Size(1180, 640),
+            launcher: Starter([], first: true, able: false),
+            alive: false);
+      });
+    }
+    testWidgets('service, stopped, in zh', (t) async {
+      lang.value = Lang.zh;
+      addTearDown(() => lang.value = Lang.en);
+      await picture(t, 'service-stopped-zh', const Look(0, false),
+          size: const Size(1180, 640), launcher: Starter([]), alive: false);
+    });
+    testWidgets('service, reaching a server, in zh', (t) async {
+      lang.value = Lang.zh;
+      addTearDown(() => lang.value = Lang.en);
+      await picture(t, 'service-waiting-zh', const Look(0, false),
+          size: const Size(1180, 640),
+          waiting: ('tokyo', 'no answer'),
+          launcher: Starter([]), then: (t) async {
+        await t.tap(find.byKey(const ValueKey('core-menu')));
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 400));
+      });
+    });
     testWidgets('service, another line',
         (t) => picture(t, 'service-tsubasa', const Look(1, false)));
     testWidgets(
@@ -829,8 +1236,25 @@ void main() {
         'names',
         (t) => picture(t, 'names', const Look(0, false),
             tab: 2, size: const Size(1180, 1180)));
-    testWidgets('connections',
-        (t) => picture(t, 'connections', const Look(0, false), tab: 3));
+    Future<void> openBrowser(WidgetTester t) async {
+      for (var i = 0; i < 3; i++) {
+        await t.pump(const Duration(seconds: 1));
+        await t.pump(const Duration(milliseconds: 60));
+      }
+      await t.tap(find.text('browser'));
+      await t.pump(const Duration(milliseconds: 300));
+    }
+
+    testWidgets(
+        'connections',
+        (t) => picture(t, 'connections', const Look(0, false),
+            tab: 3, then: openBrowser));
+    testWidgets('connections, by night, in zh', (t) async {
+      lang.value = Lang.zh;
+      addTearDown(() => lang.value = Lang.en);
+      await picture(t, 'connections-night-zh', const Look(1, true),
+          tab: 3, then: openBrowser);
+    });
     testWidgets('log', (t) => picture(t, 'log', const Look(0, false), tab: 4));
     // The devices page, with one key's card open on its code.
     Future<void> openPhone(WidgetTester t) async {
@@ -1027,7 +1451,9 @@ void startingTheCore() {
         windows: false,
         exists: files.contains);
     expect((told?.core, told?.config), ('/opt/y/core', '/etc/y.toml'));
-    // Either one missing, and there is nothing to start.
+    expect((beside?.first, beside?.service), (false, false));
+    // No yamabiko, and there is nothing to start; no configuration, and a
+    // first start makes it.
     expect(
         CoreLauncher.find(
             environment: const {},
@@ -1035,13 +1461,51 @@ void startingTheCore() {
             windows: true,
             exists: files.contains),
         isNull);
+    final first = CoreLauncher.find(
+        environment: const {},
+        panelExecutable: r'C:\Apps\yamabiko\yamabiko_gui.exe',
+        windows: true,
+        exists: (p) => p == beside!.core);
+    expect((first?.config, first?.first), (beside?.config, true));
+    // A service comes before what is beside the panel, which is what it is
+    // brought up to; and answers in its own place, whatever its
+    // configuration says.
+    CoreLauncher? service(bool Function(String) exists) => CoreLauncher.find(
+        environment: const {'ProgramFiles': r'P:\F', 'ProgramData': r'P:\D'},
+        panelExecutable: r'C:\Apps\yamabiko\yamabiko_gui.exe',
+        windows: true,
+        exists: exists);
+    final its = service((p) => true);
+    expect((its?.core, its?.config, its?.service),
+        (beside?.core, r'P:\D\yamabiko\yamabiko.toml', true));
+    expect(its?.control(), r'unix:P:\D\yamabiko\yamabiko.sock');
+    expect(service((p) => p.startsWith('P:'))?.core,
+        r'P:\F\yamabiko\yamabiko.exe');
+    expect(service((p) => p != r'P:\F\yamabiko\yamabiko.exe')?.service, isFalse,
+        reason: 'a configuration left by a service that was taken away');
+  });
+
+  test('the panel asks yamabiko where its configuration says', () {
+    String? at(String toml, {bool windows = true}) => CoreLauncher.controlIn(
+        toml, windows ? r'C:\Apps\y\yamabiko.toml' : '/home/u/y/yamabiko.toml',
+        windows: windows);
+    expect(at('control = "unix:yamabiko.sock"\n'),
+        r'unix:C:\Apps\y\yamabiko.sock');
+    expect(at("control = 'unix:yamabiko.sock'  # beside it\n", windows: false),
+        'unix:/home/u/y/yamabiko.sock');
+    expect(at(r'control = "unix:D:\s\y.sock"'), r'unix:D:\s\y.sock');
     expect(
-        CoreLauncher.find(
-            environment: const {},
-            panelExecutable: r'C:\Apps\yamabiko\yamabiko_gui.exe',
-            windows: true,
-            exists: (p) => p.endsWith('.exe')),
-        isNull);
+        at('control = "unix:/run/y.sock"', windows: false), 'unix:/run/y.sock');
+    expect(at('control = "127.0.0.1:9311"\r\n'), 'http://127.0.0.1:9311');
+    // None, an empty one, one in a comment or inside a table: none.
+    for (final none in [
+      'tun-addr = "10.9.0.2/24"\n',
+      'control = ""\n',
+      '# control = "127.0.0.1:9311"\n',
+      '[names]\ncontrol = "127.0.0.1:9311"\n',
+    ]) {
+      expect(at(none), isNull, reason: none);
+    }
   });
 
   test('a configuration needs rights unless it only listens as a proxy', () {
@@ -1058,6 +1522,14 @@ void startingTheCore() {
         isTrue);
     expect(CoreLauncher.needsRights('# socks-listen = "127.0.0.1:1080"\n'),
         isTrue);
+    expect(
+        CoreLauncher.needsRights(
+            'mode = "adapter"\nsocks-listen = "127.0.0.1:1080"\n'),
+        isTrue);
+    expect(
+        CoreLauncher.needsRights(
+            'socks-listen = "127.0.0.1:1080"\nmode = "proxy"\n'),
+        isFalse);
     // Only the top-level key counts: one inside a table is another setting.
     expect(
         CoreLauncher.needsRights('[other]\nsocks-listen = "127.0.0.1:1080"\n'),
@@ -1071,17 +1543,25 @@ void startingTheCore() {
         r"C:\My Apps\it's\yamabiko.exe", r'C:\My Apps\yamabiko.toml');
     final (plainExe, plainArgs) = l.command(windows: true, withRights: false);
     expect(plainExe, l.core);
-    expect(plainArgs, ['-config', l.config]);
+    expect(
+        plainArgs, ['-config', l.config, '-log', r'C:\My Apps\yamabiko.log']);
     final (exe, args) = l.command(windows: true, withRights: true);
     expect(exe, 'powershell.exe');
     expect(
         args.last,
         "Start-Process -FilePath 'C:\\My Apps\\it''s\\yamabiko.exe' "
-        "-ArgumentList '-config','\"C:\\My Apps\\yamabiko.toml\"' -Verb RunAs -WindowStyle Hidden");
+        "-ArgumentList '-config','\"C:\\My Apps\\yamabiko.toml\"','-log','\"C:\\My Apps\\yamabiko.log\"' "
+        "-Verb RunAs -WindowStyle Hidden");
     const u = CoreLauncher('/opt/y/yamabiko', '/etc/y.toml');
     final (unixExe, unixArgs) = u.command(windows: false, withRights: true);
     expect(unixExe, 'pkexec');
-    expect(unixArgs, ['/opt/y/yamabiko', '-config', '/etc/y.toml']);
+    expect(unixArgs, [
+      '/opt/y/yamabiko',
+      '-config',
+      '/etc/y.toml',
+      '-log',
+      '/etc/yamabiko.log'
+    ]);
   });
 
   testWidgets('with yamabiko beside it, the suspended board offers to start it',

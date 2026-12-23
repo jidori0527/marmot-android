@@ -41,6 +41,9 @@ type Node struct {
 	// is then its first relay, and the session under Password is with the server
 	// at its end. Transport, obfuscation and look are the first hop's.
 	Via string `json:"via,omitempty"`
+	// IP is the address the link's holder has in the tunnel, written as a
+	// configuration's tun-addr is (10.9.0.5/24).
+	IP string `json:"ip,omitempty"`
 }
 
 // ParseURI parses one tsubasa:// share-link.
@@ -72,6 +75,7 @@ func ParseURI(s string) (Node, error) {
 		SNI:        q.Get("sni"),
 		Look:       strings.ToLower(q.Get("look")),
 		Via:        q.Get("via"),
+		IP:         q.Get("ip"),
 	}
 	if u.User != nil {
 		n.Password = u.User.Username()
@@ -159,6 +163,9 @@ func (n Node) URI() string {
 	}
 	if n.Via != "" {
 		q.Set("via", n.Via)
+	}
+	if n.IP != "" {
+		q.Set("ip", n.IP)
 	}
 	u.RawQuery = q.Encode()
 	return u.String()

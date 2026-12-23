@@ -1,22 +1,22 @@
 {
-  "version": "2.9.27",
-  "notes": "上游 yamabiko 301.01 / tsubasa v1.301.1：arm64 NEON FEC 双路累加、流帧零分配；wire 不变，兼容 300.07 节点。",
-  "publishedAt": "2026-12-21T13:22:38Z",
+  "version": "2.9.28",
+  "notes": "上游 yamabiko 310.34 / tsubasa v1.310.34：wire protocol 2（客户端与节点须一起升级到 310）；流层/FEC 提速，连接页与节点评分，首次启动支持贴链接。",
+  "publishedAt": "2026-12-23T07:27:37Z",
   "apks": {
     "arm64-v8a": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.27.apk",
-      "size": 33094979,
-      "sha256": "8291310052ba7df5abe7c911975a0a1b72cf49aace6d9bb7df3970c202f41c88"
+      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.28.apk",
+      "size": 33379011,
+      "sha256": "8e839e78a2b188a794985f0758a8f94e065a08f96b09fa059bf9e77750cc7ef5"
     },
     "armeabi-v7a": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.27.apk",
-      "size": 30500437,
-      "sha256": "70322125ffd68f806390d2740762e374496ada68e347bae295f3536eb51354aa"
+      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.28.apk",
+      "size": 30766949,
+      "sha256": "bd448843cc56a920e5f75225b60b45040c187fe5727acc5332405f758257f252"
     },
     "x86_64": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.27.apk",
-      "size": 35389812,
-      "sha256": "bf650f392bf1a80e9a6d6792828dc6ae83c2bbf317dc0b2cf3783d3c8cb23acc"
+      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.28.apk",
+      "size": 35748824,
+      "sha256": "f9a69eb74da67aa7b81a142e32f2cc44fc395991f674bcf8443579decb1ae1e7"
     }
   }
 }

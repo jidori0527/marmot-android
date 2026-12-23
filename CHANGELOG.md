@@ -13,6 +13,220 @@ What yamabiko and the server it connects to settle in the handshake is still
 the tsubasa **wire protocol version** and what each can do;
 `yamabiko -version` prints the release and that version both.
 
+## 310.34 — 2026-12-23
+
+A new panel, a first start that takes a link, and half the work for the
+processor. It works with a server of any 310; for the speed, update both ends.
+
+- **A download takes half the processor time or less**: between two ends on one
+  core of a Xeon it went from 1200 to 2600 Mbit/s. On a processor without AVX2
+  error correction is seven to nine times as fast.
+- **A first start takes a link.** The panel asks for a server's link, or a
+  subscription's address, and starts. The server prints the link with `-link`;
+  `yamabiko -init` does the same without the panel.
+- **The Windows archive has `wintun.dll`**: unpack it and open the panel.
+- **The connections page says what each program is connected to, by which way
+  and how fast**, and marks what could not be reached. A site is sent another
+  way from its row.
+- **The panel's tracks are by server**, drawn as a station's departure
+  timetable, with what each track loses both ways.
+- **Each server has a score**: from 100, a point goes for every 1 % the line
+  lost in the last two minutes, every 15 ms of round trip, and every 1 % of the
+  time nothing got through. The scorecard (`report`) has it too, and is in the
+  log, where the panel says.
+- **A name that goes the wrong way is put right where it is seen**, and a new
+  rule holds at once, for names already looked up too.
+- **One choice of disguise**: none, the obfuscation, or a visit to a site.
+- **A server that does not answer no longer leaves the panel with nothing to
+  do**: it says which one it waits for, and another can be chosen.
+- **What was typed and not saved stays** after a look at another page.
+- **On Windows it uses a quarter of the processor time it did when nothing is
+  going on**, and opens a socket to a server in half a millisecond, not 70.
+- **The iOS package can be installed with TrollStore as it is**, and has run on
+  a phone, one and for a short while. (By wwalt1a, pull request 1.)
+- **The proxy's address stays through a turn as an adapter**, and the gateway's
+  switch through one as a proxy: a new key, `mode`, says which of the two
+  yamabiko is. (Reported by flage256, issue 2.)
+- **The log can be kept in a file** (`-log FILE`); the panel shows its last
+  lines when yamabiko is gone.
+- **The check of the nodes is right about nodes behind relays** (`via=`).
+- The panel shows its version, its words are gone over in all three languages,
+  and its icon stands on a plate of its own.
+
+## 310.30 — 2026-12-22
+
+This is 310.29 with a warning, and nothing else; it works with a server of
+310.29.
+
+- **yamabiko warns when TCP goes as packets and not as streams**, in three
+  lines, red on a terminal and in `journalctl`, whatever `verbose` is: when it
+  starts with an exit that takes no streams (a server without `-streams`),
+  when it moves to one, and when `streams.tcp = false`. It says what to do
+  about it. Before, a line was missing from the log and nothing else showed
+  it; most of the speed on a path that loses comes from streams.
+- **Getting started has a fourth step**: look in the log whether TCP goes as
+  streams.
+
+## 310.29 — 2026-12-22
+
+yamabiko and the server it connects to have to be upgraded together: a build
+numbered 310 or later and a server of 1.0.0-rc.3 or of a build numbered 300
+or 301 make no session, and yamabiko's log says why (the wire protocol is
+version 2). What changed is in tsubasa's changelog; for yamabiko it means
+this:
+
+- **The panel as a Mac application** (`Yamabiko.app`, for both processors,
+  in `yamabiko-VERSION-macos-panel.zip`). yamabiko is inside it; the
+  configuration is `~/Library/Application Support/yamabiko/yamabiko.toml`;
+  **Start service** asks for an administrator's password through the
+  system's own prompt. It is signed to run locally and no more (there is no
+  developer identity behind it), so a Mac that downloaded it has to be told
+  once to open it: see "On a Mac" in `gui/README.md`. Built on GitHub's
+  Macs, where its tests run and it is started once; not yet used on a Mac
+  by hand.
+- **`transport = "faketcp-auto"` uses fake-TCP where fake-TCP is the
+  faster, and UDP where it is not.** It went to fake-TCP when UDP lost much
+  or answered nothing, and stayed. It now carries the session on fake-TCP
+  for a few seconds when UDP has lost packets, counts what arrives, and
+  stays only if that is clearly more (or as much, clearly sooner) and UDP,
+  tried once more, delivers less again; and tries UDP the same way every
+  ten minutes or so. A network that holds UDP to a rate and leaves TCP
+  alone is found within half a minute of traffic; one that only loses
+  packets, on either wire alike, keeps the session on UDP. The panel's
+  Settings page names the choice "UDP, or fake-TCP where it is faster".
+- **`reorder-hold` and `reorder-depth`** set how long a packet that has not
+  come is waited for before those behind it pass (40 ms unless set), and how
+  many are held behind it (256). Both are on the panel's Settings page. A
+  packet behind a lost one now waits that long exactly; it waited up to
+  twice as long on the server.
+- **What yamabiko writes back as root stays the user's** (Linux, macOS,
+  FreeBSD). The configuration saved from the panel, and the lists it
+  downloads, were written as root's where yamabiko had been started with an
+  administrator's rights: the panel, which is the user's, could then not
+  read the configuration again, and the control socket, which goes to the
+  configuration's owner, went to root.
+- **An exit of several clients reaches this machine as soon as the tunnel is
+  up.** yamabiko tells the exit the addresses of its adapter (`tun-addr`)
+  when a session is made. Before, the exit learned them from the first
+  packet sent from them: a machine that had sent nothing through the tunnel
+  yet, or whose yamabiko had just been started again, could not be reached
+  by the exit's other clients.
+- **The chain's hops in the panel and in `/metrics` are asked for when they
+  are looked at.** A relay no longer sends them every two seconds; the first
+  look after a pause shows the hops as they were last told, and the next
+  ones as they are.
+- **An upload and a download at once both go at nearly full speed.** The
+  one's traffic, coming the other way, made the round trips of the other's
+  packets longer, which was taken for a path it had filled. On an emulated
+  path of 100 Mbit/s each way, the two together: 167 Mbit/s with 1.0.0-rc.3,
+  165 with 300.04, 178 now (the median of six runs each).
+- **Downloads through the exit are a little faster, and wait less behind
+  each other.** On an emulated path of 100 Mbit/s, 91.0 to 91.1 Mbit/s
+  where 90.4 to 90.5 went, and 89.6 to 89.9 at 2 % loss where 89.1 to 89.3
+  went, with a fraction of the queue at the bottleneck: what tsubasa's
+  changelog calls the queue kept for the sender's own gaps, and the loss
+  share that follows the path, not chance.
+- **`cc.enabled` paces at the rate the path was measured to deliver.** With
+  it on, a download the adapter's way read 15.9 to 16.4 Mbit/s where 78.8
+  went without it; now 77.8 to 78.6, and what else is asked during it is
+  answered sooner than with it off. Still experimental, and off by default.
+  `cc.compete` is gone; a file that has it is still read.
+- **A download behind a rate limit, or over a path that loses half its
+  packets, is steadier.** Behind a limiter that lets bursts through, about a
+  fifth of what the exit sent was for the burst and was dropped; it is a
+  thirtieth, and what arrived waits a third less behind what did not when
+  the path loses nothing else. On a path losing half and more at random,
+  one download in eight started at a few Mbit/s of a hundred and stayed
+  there; in 200 simulated starts none does at 50 or 60 % lost. tsubasa's
+  changelog has the figures.
+- **The panel's count of applications sent direct no longer has
+  `direct_replies` and `direct_flows`** (`/v1/status`, under `apps`): they
+  counted a translation table that was never in use.
+- **An upload after a download begins at full speed.** After a large
+  download, an upload on the same connection to the exit started near
+  nothing and took about three seconds to reach the path's rate (a speed
+  test's upload phase, a photo sent after a page loaded). Fixed in tsubasa's
+  stream layer; 300.04 has it.
+- **A server that stops answering is found out within a second, and a line
+  that stops for a while keeps its session.** yamabiko gave a server up
+  after five seconds without anything from it while it was sending, and
+  when idle only after a keepalive had gone unanswered for fifteen. It now
+  asks as soon as an answer it was owed is late, and gives the server up
+  when more questions go unanswered than chance explains. With several
+  addresses for an exit it goes to the next only when that one answers and
+  the first does not. On an emulated path of 100 Mbit/s each way, the next
+  address carried the traffic 0.8 s after the first stopped answering,
+  where it took 5.5 s, and a download that lost the line for one second or
+  three went on as before.
+- **A download over a path that loses half its packets or more at random
+  reaches the path's rate.** It used to stop at a small part of it: in
+  simulation, over 40 Mbit/s losing three packets in five each way, twelve
+  downloads of six seconds all came to 40 Mbit/s, where seven of twelve
+  had stayed under 15.
+
+- **An exit far away is reached.** With an exit that serves one client
+  (`tsubasa-tun` without `-multi`), a handshake that took more than a
+  quarter of a second left yamabiko unable to connect at all: it sent a
+  second handshake, took the first answer, and the exit had already closed
+  that session for the second. The fix is in the exit, which has to be
+  upgraded with yamabiko.
+- **The first page after connecting does not wait for seconds.** On an
+  emulated line of 78 ms that loses 5 to 12 % of its packets and holds up
+  the first of them, one connection in thirteen waited half a second to
+  four for its first answer. None of 360 now waits for more than 0.4 s.
+- **Downloads left paused, and connections an application never reads, no
+  longer stop the others.** Four of them, each sent as much as it was let
+  before it stopped being read, held all that yamabiko lets the exit send
+  ahead of what is read, and nothing more came on any connection until one
+  of them was read again. Now each takes a quarter of what is left at the
+  most, however many there are. On an emulated path of 100 Mbit/s and
+  160 ms, after four downloads paused one after another a fifth read 0 to
+  1.3 MB in 10 s; now 114 MB, as fast as one alone.
+- **`conn-window`** (the panel's "Connection window"; 32M unless set) is how
+  far downloads may run ahead of what applications have read, all
+  together; one has a quarter of it. Told to keep within a memory limit,
+  as on a phone, yamabiko takes a quarter of the limit: 9 MB on the phone
+  where it was 32.
+
+- **The panel and yamabiko need no port.** `control = "unix:yamabiko.sock"`
+  is a socket file beside the config, which only the config file's owner
+  may use (on Windows, whoever may write in its folder); the example
+  configs use it. The panel no longer asks at 127.0.0.1:9301 whatever the
+  config says: it reads `control` from the config beside it (or the one
+  `YAMABIKO_CONFIG` names), a socket file or an address and port, so a
+  machine where something else has port 9301 can give yamabiko another
+  one. A config that names an address and port goes on as it did. A socket
+  file left by a run that was killed is replaced; a file there that is no
+  socket, or one another yamabiko still answers at, stops the start and is
+  said. Run on Windows 11, the panel's settings form over a real yamabiko
+  through its socket, and on Linux, where the socket was given to the
+  config file's owner.
+- **The example configuration starts on macOS and FreeBSD.**
+  `yamabiko.example.toml` had an address rule (`cidr,8.8.8.0/24,direct`), and
+  such rules are refused at the start on those systems. On Windows and Linux
+  it took the questions yamabiko asks of `8.8.8.8` through the tunnel out of
+  it. A configuration copied from the example should lose the rule.
+- **An array in the configuration may run over several lines**, each with a
+  comment of its own. It had to be on one line, and `rules` with a rule to a
+  line was refused.
+- **`[apps]` with `enabled = false` is off.** Its lists were in force all the
+  same as soon as `route.rules` had an address rule (`cidr`), and on a phone
+  yamabiko did not start with them.
+- **Error correction takes a tenth to a fifth less processor time** on a
+  processor with AVX2 and no GFNI. The numbers are in tsubasa's changelog.
+
+## 301.01 — 2026-12-21
+
+yamabiko 301.01 and a server of 300.07, 300.05, 300.04 or 1.0.0-rc.3 work
+together; nothing on the wire changed.
+
+- **Error correction on a Mac with an Apple processor is about two and a
+  half times as fast** where repairs are made three at a time, using the
+  processor's matrix unit, and on any arm64 a little faster. The numbers
+  are in tsubasa's changelog.
+- **A stream packet's frames take no allocation** as it arrives or is
+  rebuilt (by PatchouliTC).
+
 ## 300.07 — 2026-12-20
 
 yamabiko 300.07 and a server of 300.05, 300.04 or 1.0.0-rc.3 work together;

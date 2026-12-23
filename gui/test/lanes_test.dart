@@ -180,6 +180,8 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.text('Tunnel · media'), findsOneWidget);
     // The rule shows its lane, and the choice offers the lanes beside the verdicts.
+    await tester.tap(find.text('Rules 2'));
+    await tester.pumpAndSettle();
     final choice = find.byWidgetPredicate(
         (w) => w is DropdownButton<String> && w.value == 'media');
     expect(choice, findsOneWidget);

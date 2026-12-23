@@ -2,7 +2,8 @@
 
 yamabiko runs on Windows using **Wintun** (WireGuard's TUN driver). tsubasa adds
 no new Go dependency for this — it calls `wintun.dll` directly through
-`golang.org/x/sys/windows` — but the DLL is a runtime artifact you must provide.
+`golang.org/x/sys/windows` — but the DLL has to be beside it. The release
+archive has it, so there steps 1 and 2 are done.
 
 ## Setup
 

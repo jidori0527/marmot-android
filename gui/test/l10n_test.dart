@@ -14,7 +14,7 @@ import 'package:yamabiko_gui/rail.dart';
 import 'package:yamabiko_gui/theme.dart';
 
 import 'board_test.dart'
-    show bigWindow, logLines, namesJson, nodesJson, statusJson;
+    show bigWindow, flowsJson, logLines, namesJson, nodesJson, statusJson;
 
 final _call = RegExp(r'(?<![A-Za-z0-9_$.])tr\(');
 
@@ -137,9 +137,8 @@ g(tr(r'raw'));
         containsAll([
           'Changing to {name} …',
           'yamabiko does not answer at\n{address}',
-          'The most specific rule wins, in whatever order they stand: a name, '
-              'then the longest suffix, then a keyword. A list is a file of '
-              'names beside yamabiko.toml.',
+          'The most specific rule wins: an exact name, then the longest '
+              'suffix, then a keyword.',
         ]));
   });
 
@@ -172,7 +171,7 @@ g(tr(r'raw'));
             'Now at {name}, in {secs} s. {n} connections under way '
             'finish at {from}.',
             {'name': 'osaka', 'secs': '0.3', 'from': 'tokyo', 'n': 2}),
-        'osaka に乗り換えました (0.3 秒)。進行中の接続 2 件は tokyo で完了します。');
+        'osaka に乗り換えました（0.3 秒）。進行中の接続 2 件は tokyo で完了します。');
     // A value goes in as it is, never read as another placeholder.
     expect(tr('Move to {name}', {'name': r'{n} $1 \0'}), r'{n} $1 \0 へ乗り換え');
     // A placeholder given no value stays, so that the gap shows.
@@ -182,7 +181,7 @@ g(tr(r'raw'));
     lang.value = Lang.zh;
     expect(tr('Move to {name}', {'name': 'osaka'}), '换乘到 osaka');
     expect(tr('{name} · {n} connections finishing', {'name': 'tokyo', 'n': 2}),
-        'tokyo · 2 个连接待完成');
+        'tokyo · 2 个连接尚未结束');
     expect(tr('not in any table, {x}', {'x': 1}), 'not in any table, 1');
   });
 
@@ -234,6 +233,7 @@ g(tr(r'raw'));
             ]
           },
         '/connections' => const [],
+        '/flows' => flowsJson(1),
         '/socks/keys' => const {
             'listen': '0.0.0.0:1080',
             'keys': [
@@ -250,6 +250,16 @@ g(tr(r'raw'));
         YamabikoApp(home: HomeShell(api: api, findLauncher: false)));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
+
+    /// The other of the names page's two lists, whose words must fit as well.
+    Future<void> theRules(WidgetTester tester) async {
+      await tester.tap(find.descendant(
+          of: find.byType(SegmentedButton<bool>),
+          matching: find.textContaining(tr('Rules'))));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byKey(const ValueKey('add-rule')), findsOneWidget);
+    }
 
     Finder pill(String text) =>
         find.descendant(of: find.byType(CorePill), matching: find.text(text));
@@ -310,8 +320,8 @@ g(tr(r'raw'));
     // here with an overflow.
     for (final (tab, text) in [
       (1, 'アプリ別ルーティング'),
-      (2, 'ドメイン名の行き先を調べる'),
-      (3, 'プログラムを特定できる接続はありません'),
+      (2, '最近 7'),
+      (3, '接続不可 2'),
       (4, 'ログを検索'),
       (5, 'キーを作成'),
       (6, 'パスワードを共有する出口'),
@@ -322,6 +332,7 @@ g(tr(r'raw'));
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text(text), findsOneWidget, reason: 'tab $tab');
       if (tab == 6) await everySection(tester);
+      if (tab == 2) await theRules(tester);
     }
 
     // Every page in Chinese too.
@@ -332,8 +343,8 @@ g(tr(r'raw'));
     expect(find.text('Service status'), findsNothing);
     for (final (tab, text) in [
       (1, '按应用分流'),
-      (2, '查询域名的去向'),
-      (3, '没有能确定所属程序的连接'),
+      (2, '最近 7'),
+      (3, '连不上 2'),
       (4, '在日志中查找'),
       (5, '生成密钥'),
       (6, '共用一个密码的出口'),
@@ -344,6 +355,7 @@ g(tr(r'raw'));
       await tester.pump(const Duration(milliseconds: 50));
       expect(find.text(text), findsOneWidget, reason: 'tab $tab');
       if (tab == 6) await everySection(tester);
+      if (tab == 2) await theRules(tester);
     }
 
     lang.value = Lang.en;

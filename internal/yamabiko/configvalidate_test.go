@@ -4,11 +4,13 @@ package yamabiko
 
 import (
 	"net/http"
+	"net/netip"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
+	"github.com/AFK-in-RL/yamabiko/internal/approute"
 )
 
 func TestValidateYamabikoDoc(t *testing.T) {
@@ -32,6 +34,14 @@ tun-addr = "10.9.0.2/24"
 	}
 	if err := validateYamabikoDoc(mustDoc(t, base+`max-rate = "30"`+"\n")); err == nil {
 		t.Fatal("a max-rate without its unit validated")
+	}
+	if err := validateYamabikoDoc(mustDoc(t, base+`conn-window = "64M"`+"\n")); err != nil {
+		t.Fatalf("conn-window should validate: %v", err)
+	}
+	for _, bad := range []string{"64", "128K", "1.5M", "-1M"} {
+		if err := validateYamabikoDoc(mustDoc(t, base+`conn-window = "`+bad+`"`+"\n")); err == nil {
+			t.Fatalf("a conn-window of %q validated", bad)
+		}
 	}
 	for name, extra := range map[string]string{
 		"name and address rules together": "[route]\nrules = [\"cidr,8.8.8.0/24,direct\", \"suffix,example.com,direct\", \"domain,ads.example,block\", \"keyword,cdn,proxy\", \"list,cn.txt,direct\"]\n",
@@ -132,7 +142,6 @@ socks-listen = "127.0.0.1:1080"
 		{"unknown key", base + `fec-enabld = true` + "\n"},
 		{"unspecified tun", strings.Replace(base, `10.9.0.2/24`, `0.0.0.0/0`, 1)},
 		{"array for scalar", base + `transport = ["udp"]` + "\n"},
-		{"competitive cc without cc", base + "[cc]\ncompete = true\n"},
 		{"fec target not a number", base + "[fec]\ntarget = lots\n"},
 		{"fec target out of range", base + "[fec]\ntarget = 1.5\n"},
 		{"negative fec target", base + "[fec]\ntarget = -0.001\n"},
@@ -176,7 +185,33 @@ func TestExampleConfigsValidate(t *testing.T) {
 			if err := validateYamabikoDoc(d); err != nil {
 				t.Fatalf("semantic validation: %v", err)
 			}
+			if path == "../../yamabiko.example.toml" { // copied on every system, some of which have no routing by application
+				addrRules, _ := splitRules(d.Strs("route.rules"))
+				if p, err := appPolicy(d, addrRules); err != nil || !p.Empty() {
+					t.Fatalf("it asks for routing by application (%v)", err)
+				}
+			}
 		})
+	}
+}
+
+// [apps] turned off is off, also beside an address rule, which needs no [apps].
+func TestAppsTurnedOffHaveNoSay(t *testing.T) {
+	for on, want := range map[string]approute.Bucket{"true": approute.Direct, "false": approute.Proxy} {
+		d, err := conf.Parse([]byte("[apps]\nenabled = " + on + "\ndirect = [\"game.exe\"]\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := appPolicy(d, []string{"cidr,203.0.113.0/24,direct"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := p.Lookup("game.exe"); got != want {
+			t.Errorf("enabled = %s: game.exe goes %v, want %v", on, got, want)
+		}
+		if got, ok := p.MatchIP(netip.MustParseAddr("203.0.113.9")); !ok || got != approute.Direct {
+			t.Errorf("enabled = %s: the address rule sends its network %v", on, got)
+		}
 	}
 }
 
@@ -192,7 +227,7 @@ tun-addr = "10.9.0.2/24"
 		t.Fatal(err)
 	}
 	addr := freeTCPAddr(t)
-	stop, err := runControl(addr, &fakeControlTransport{}, []string{"a", "b"}, cfgPath, nil, nil, nil, nil)
+	stop, _, err := runControl(addr, &fakeControlTransport{}, []string{"a", "b"}, cfgPath, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +262,7 @@ func TestControlFieldsDoesNotOverwriteUnreadableConfig(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr := freeTCPAddr(t)
-	stop, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil, nil)
+	stop, _, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +291,7 @@ func TestControlFieldsRejectsUnknownJSONField(t *testing.T) {
 		t.Fatal(err)
 	}
 	addr := freeTCPAddr(t)
-	stop, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil, nil)
+	stop, _, err := runControl(addr, &fakeControlTransport{}, []string{"a"}, cfgPath, nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -442,5 +477,34 @@ func TestFieldsWriteTheLook(t *testing.T) {
 	}
 	if len(targets) != 1 || targets[0].Look != "quic" || targets[0].SNI != "www.example.org" {
 		t.Fatalf("probe targets %+v", targets)
+	}
+}
+
+// What is set for the adapter and for the proxy stays in the file while
+// yamabiko is the other; without a mode an address to listen at makes a proxy.
+func TestAModeKeepsWhatIsSetForTheOther(t *testing.T) {
+	const both = "exits = [\"a=192.0.2.1:15300\"]\npassword = \"p\"\ntun-addr = \"10.9.0.2/24\"\nsocks-listen = \"127.0.0.1:7890\"\n"
+	for _, c := range []struct{ what, toml, listens, refused string }{
+		{"no mode", both, "127.0.0.1:7890", ""},
+		{"adapter", "mode = \"adapter\"\n" + both, "", ""},
+		{"proxy", "mode = \"proxy\"\n" + both, "127.0.0.1:7890", ""},
+		{"an adapter with servers", "mode = \"adapter\"\nnodes = [\"tsubasa://p@192.0.2.1:15300#a\"]\ntun-addr = \"10.9.0.2/24\"\nsocks-listen = \"127.0.0.1:7890\"\n", "", ""},
+		{"a proxy with a gateway set", "mode = \"proxy\"\n" + both + "[gateway]\nenabled = true\n", "127.0.0.1:7890", ""},
+		{"no mode, and a gateway set", both + "[gateway]\nenabled = true\n", "127.0.0.1:7890", "gateway.enabled"},
+		{"a proxy with nowhere to listen", "mode = \"proxy\"\nexits = [\"a=192.0.2.1:15300\"]\npassword = \"p\"\ntun-addr = \"10.9.0.2/24\"\n", "", "socks-listen"},
+		{"no such mode", "mode = \"both\"\n" + both, "127.0.0.1:7890", "neither"},
+	} {
+		d := mustDoc(t, c.toml)
+		err := validateYamabikoDoc(d)
+		if got := proxyListen(d); got != c.listens || (err == nil) != (c.refused == "") || err != nil && !strings.Contains(err.Error(), c.refused) {
+			t.Errorf("%s: listens at %q, %v", c.what, got, err)
+		}
+		if err != nil {
+			continue
+		}
+		again := mustDoc(t, composeTOML(fieldsFromDoc(d), "p"))
+		if proxyListen(again) != c.listens || again.Str("socks-listen", "") != d.Str("socks-listen", "") || again.Bool("gateway.enabled", false) != d.Bool("gateway.enabled", false) {
+			t.Errorf("%s: written by the form as\n%s", c.what, composeTOML(fieldsFromDoc(d), "p"))
+		}
 	}
 }

@@ -28,8 +28,8 @@ var (
 // autoParts is what the watcher needs to build and install transports.
 type autoParts struct {
 	live *liveClient
-	udp  func(port *relay.TunPort) relay.Transport
-	tcp  func(port *relay.TunPort) relay.Transport
+	udp  func(port *tunPort) relay.Transport
+	tcp  func(port *tunPort) relay.Transport
 }
 
 // autoTransport watches the default lane's path and switches its transport

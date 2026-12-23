@@ -19,8 +19,8 @@ func hostOnly(addr string) string {
 	return addr
 }
 
-// flowOf says the protocol name the ledger uses for a dial network name.
-func flowOf(network, local, remote string) (proto, l, r string) {
+// flowOfNet says the protocol name the ledger uses for a dial network name.
+func flowOfNet(network, local, remote string) (proto, l, r string) {
 	switch network {
 	case "tcp", "tcp4", "tcp6":
 		proto = "tcp"
@@ -115,7 +115,7 @@ func (d *meterDialer) DialFlow(ctx context.Context, network, local, addr string)
 	if err != nil {
 		return nil, err
 	}
-	proto, l, r := flowOf(network, local, addr)
+	proto, l, r := flowOfNet(network, local, addr)
 	return &meterConn{Conn: c, m: d.m, host: hostOnly(addr), route: traffic.RouteDirect, proto: proto, local: l, remote: r, sni: true}, nil
 }
 

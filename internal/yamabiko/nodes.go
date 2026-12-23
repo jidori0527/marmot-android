@@ -148,6 +148,9 @@ func applyNode(base relay.Config, n subscribe.Node, globalPSK []byte) nodeBuild 
 // checks every node's shape and must not pay for every node's key.
 func shapeNode(base relay.Config, n subscribe.Node, psk []byte) nodeBuild {
 	cfg := base
+	if cfg.OnReport != nil {
+		cfg.OnReport = cardOf(n.Name)
+	}
 	cfg.PSK = psk
 	cfg.Obfs = n.Obfs
 	if n.ObfsPrefix != "" {
@@ -163,6 +166,16 @@ func shapeNode(base relay.Config, n subscribe.Node, psk []byte) nodeBuild {
 	}
 	cfg.Transport = relayTransportForYamabiko(n.Transport)
 	return nodeBuild{Cfg: cfg, Addr: n.Server, UseTCP: n.Transport == yamabikoTransportTCP, SNI: sni}
+}
+
+// appPolicy is the policy of [apps], whose lists count where it is enabled, and
+// of the rules about addresses, which need no [apps].
+func appPolicy(d *conf.Doc, addrRules []string) (*approute.Policy, error) {
+	p := approute.NewPolicy(nil, nil, nil)
+	if d.Bool("apps.enabled", false) {
+		p = approute.NewPolicy(d.Strs("apps.direct"), d.Strs("apps.smart"), d.Strs("apps.proxy"))
+	}
+	return p, applyRules(p, addrRules)
 }
 
 // applyRules loads the rules about addresses into a policy, one per line:
@@ -298,7 +311,7 @@ func startOnNode(cfgPath, name string) (note string, code int, err error) {
 	if err != nil {
 		return "", http.StatusInternalServerError, fmt.Errorf("composed config invalid: %w", err)
 	}
-	if err := conf.WriteFileAtomic(cfgPath, []byte(toml), 0o600); err != nil {
+	if err := writeFileAtomic(cfgPath, []byte(toml), 0o600); err != nil {
 		return "", http.StatusInternalServerError, err
 	}
 	return fmt.Sprintf("yamabiko starts on %q the next time it starts", name), http.StatusAccepted, nil

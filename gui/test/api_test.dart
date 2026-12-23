@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -8,6 +9,33 @@ import 'package:http/testing.dart';
 import 'package:yamabiko_gui/main.dart';
 
 void main() {
+  // The core at a socket file: the panel reaches it with no port.
+  test('Api.at reaches a core through a socket file', () async {
+    final dir = await Directory.systemTemp.createTemp('yamabiko-gui');
+    addTearDown(() => dir.delete(recursive: true));
+    final path = '${dir.path}${Platform.pathSeparator}yamabiko.sock';
+    final server = await HttpServer.bind(
+        InternetAddress(path, type: InternetAddressType.unix), 0);
+    addTearDown(server.close);
+    String? asked;
+    server.listen((r) {
+      asked = '${r.method} ${r.uri.path} ${r.headers.host}';
+      r.response
+        ..headers.contentType = ContentType.json
+        ..write(jsonEncode({
+          'active': 'a',
+          'exits': ['a']
+        }))
+        ..close();
+    });
+    final api = Api.at('unix:$path');
+    addTearDown(api.close);
+    expect((await api.status()).active, 'a');
+    expect(asked, 'GET /status localhost');
+    // An address and port is asked as before.
+    expect(Api.at('http://127.0.0.1:9311').base, 'http://127.0.0.1:9311');
+  });
+
   test('switchExit uses POST and preserves the exit name', () async {
     late http.Request seen;
     final client = MockClient((request) async {

@@ -237,7 +237,7 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 300));
     expect(f.made, ['living-room_tv']);
-    expect(noteOf(tester), 'A key for living-room_tv is made, and in effect.');
+    expect(noteOf(tester), 'The key for living-room_tv is ready to use.');
     expect(find.text('No keys yet.'), findsNothing);
     expect(find.text('1 devices'), findsOneWidget);
     // Its card is open on the code, and the name is cleared for the next.

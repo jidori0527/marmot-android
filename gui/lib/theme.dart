@@ -103,7 +103,7 @@ extension BoardColors on BuildContext {
   /// Text, and two lighter weights of it for labels and for hints.
   Color get ink => _scheme.onSurface;
   Color get inkSoft => _scheme.onSurface.withValues(alpha: 0.64);
-  Color get inkFaint => _scheme.onSurface.withValues(alpha: 0.42);
+  Color get inkFaint => _scheme.onSurface.withValues(alpha: 0.55);
 
   /// A board's face, the tinted ground boards sit on, and the rule between rows.
   Color get board => _scheme.surface;
