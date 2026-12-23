@@ -1,22 +1,22 @@
 {
   "version": "2.9.28",
   "notes": "上游 yamabiko 310.34 / tsubasa v1.310.34：wire protocol 2（客户端与节点须一起升级到 310）；流层/FEC 提速，连接页与节点评分，首次启动支持贴链接。",
-  "publishedAt": "2026-12-23T07:27:37Z",
+  "publishedAt": "2026-12-23T07:57:00Z",
   "apks": {
     "arm64-v8a": {
       "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.28.apk",
-      "size": 33379011,
-      "sha256": "8e839e78a2b188a794985f0758a8f94e065a08f96b09fa059bf9e77750cc7ef5"
+      "size": 33382403,
+      "sha256": "44f465b39da80500fc6035dcb4ab9f1d0fdefa68ea06aa2017ed4d350d24280f"
     },
     "armeabi-v7a": {
       "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.28.apk",
-      "size": 30766949,
-      "sha256": "bd448843cc56a920e5f75225b60b45040c187fe5727acc5332405f758257f252"
+      "size": 30770261,
+      "sha256": "759fc931f85fbd28534f04a031ef3f877ece112c14bbef45829661dd569d5ebc"
     },
     "x86_64": {
       "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.28.apk",
-      "size": 35748824,
-      "sha256": "f9a69eb74da67aa7b81a142e32f2cc44fc395991f674bcf8443579decb1ae1e7"
+      "size": 35752216,
+      "sha256": "24a8b996e0dcd91364db23c95402ce105f630dfe0ed1c2e192eb63a04da61829"
     }
   }
 }

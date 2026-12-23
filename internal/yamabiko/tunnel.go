@@ -23,6 +23,7 @@ import (
 	"github.com/AFK-in-RL/tsubasa/relay"
 	"github.com/AFK-in-RL/tsubasa/streamconn"
 	"github.com/AFK-in-RL/tsubasa/tun"
+	"github.com/AFK-in-RL/yamabiko/internal/flows"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
 	"github.com/AFK-in-RL/yamabiko/internal/netstack"
 	"github.com/AFK-in-RL/yamabiko/internal/traffic"
@@ -228,9 +229,13 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	sys := newSystemDevice(dev, blockIPv6(doc), carryIPv6(doc))
 	sys.meter = meter
 	toApps := sys.toApps
+	view := newFlowsView(tunPrefix.Addr(), tun6.Addr())
 
 	// Direct connections end in a stack here and are opened again outside.
-	outside, err := netstack.New(uint32(mtu), &meterDialer{dialer: outsideDialer, m: meter}, toApps)
+	outside, err := netstack.New(uint32(mtu), bookedDialer{
+		&meterDialer{dialer: outsideDialer, m: meter}, view, netstack.Source,
+		func(string) flows.Way { return flows.Way{} },
+	}, toApps)
 	if err != nil {
 		return fmt.Errorf("direct engine: %v", err)
 	}
@@ -293,6 +298,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 			return fmt.Errorf("names: %v", err)
 		}
 		desk.SetNameObserver(func(name string, addrs []netip.Addr) { meter.Learn(name, addrs) })
+		view.desk = desk
 		// A resolver asked through the tunnel stays in it, whatever list's
 		// network holds its address.
 		through := throughResolvers(doc)
@@ -319,7 +325,9 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		streams.own6 = tun6.Masked()
 		sys.routers = append(sys.routers, linkOnly6{})
 	}
-	streamEngine, err := netstack.New(uint32(mtu), streams, toApps)
+	streamEngine, err := netstack.New(uint32(mtu), bookedDialer{
+		streams, view, netstack.Source, streams.wayTo,
+	}, toApps)
 	if err != nil {
 		return fmt.Errorf("stream engine: %v", err)
 	}
@@ -408,6 +416,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		hosts: func() *netcfg.HostRoutes { return nil }, systemAdapter: true,
 	})
 	streams.setOpener(live)
+	live.view = view
 	if auto {
 		go autoTransport(ctx, autoParts{live: live, udp: mkUDP, tcp: mkTCP})
 	}
