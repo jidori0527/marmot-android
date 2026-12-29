@@ -38,3 +38,6 @@ jobs:
       - name: the adapter mode
         shell: pwsh
         run: ./tools/windows/e2e-yamabiko.ps1 b
+      - name: as a service
+        shell: pwsh
+        run: ./tools/windows/e2e-service.ps1 b

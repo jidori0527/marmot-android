@@ -3,66 +3,89 @@
 package yamabiko
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
+	"net/http"
 	"net/netip"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
-	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
+	"github.com/AFK-in-RL/tsubasa/subscribe"
 )
 
-// firstConfig writes the configuration of a first start to path, from what
-// was pasted: the links of servers, or the address of a subscription. home is
-// the country whose networks stay outside the tunnel. A file that is there
-// stays as it is.
-func firstConfig(ctx context.Context, path, pasted, home string) error {
+// firstConfig writes the configuration of a first start to path (FirstConfig). A file
+// that is there stays as it is.
+func firstConfig(ctx context.Context, path, pasted, home string, gateway bool) error {
 	if _, err := os.Lstat(path); err == nil {
 		return fmt.Errorf("%s is there already", path)
 	}
-	d, err := conf.Parse(nil)
+	text, err := firstText(ctx, pasted, home, serviceControl, gateway)
 	if err != nil {
 		return err
+	}
+	return conf.Replace(path, []byte(text), 0o600)
+}
+
+// FirstConfig is the configuration of a first start, from what was pasted: the links of
+// servers, or the address of a subscription; or nothing, for a machine that is to have
+// no exit. home is the country whose networks stay outside the tunnel, and control what
+// the control plane listens at, "" for nothing.
+func FirstConfig(ctx context.Context, pasted, home, control string) (string, error) {
+	return firstText(ctx, pasted, home, control, false)
+}
+
+// firstText is FirstConfig, for a router if gateway.
+func firstText(ctx context.Context, pasted, home, control string, gateway bool) (string, error) {
+	d, err := conf.Parse(nil)
+	if err != nil {
+		return "", err
 	}
 	pasted = strings.TrimSpace(pasted)
 	var nodes []subscribe.Node
 	var f cfgFields
 	if strings.HasPrefix(pasted, "https://") || strings.HasPrefix(pasted, "http://") {
 		if nodes, err = subscribe.Fetch(ctx, pasted); err != nil {
-			return err
+			return "", err
 		}
 		f, _ = applySubscription(d, pasted, nodes, time.Now())
-	} else {
+	} else if f = fieldsFromDoc(d); pasted != "" {
 		if nodes, err = subscribe.ParseSubscription([]byte(pasted)); err != nil {
-			if !strings.Contains(pasted, "tsubasa://") {
-				return errors.New("this is neither a server's link (tsubasa://…) nor the address of a subscription (https://…)")
+			if strings.HasPrefix(pasted, "tsubasa-") {
+				return "", errors.New("an invitation is taken by a yamabiko that runs: begin without it, then give it to the panel, or to yamabiko -join")
 			}
-			return err
+			if !strings.Contains(pasted, "tsubasa://") {
+				return "", errors.New("this is neither a server's link (tsubasa://…) nor the address of a subscription (https://…)")
+			}
+			return "", err
 		}
-		f = fieldsFromDoc(d)
 		for _, n := range nodes {
 			f.Nodes = append(f.Nodes, n.URI())
 		}
 	}
 	f.TunAddr = firstTunAddr(nodes)
 	f.Domestic = strings.ToLower(strings.TrimSpace(home))
-	f.Control = serviceControl
-	f.FECEnabled, f.FECMin, f.FECTarget = true, 1, 0.001 // as deploy/yamabiko.toml.example
+	f.Control = control
+	f.FECEnabled, f.FECTarget = true, 0.001
+	if gateway {
+		f.GatewayEnabled = &gateway
+	}
 	text := composeTOML(f, "")
 	made, err := conf.Parse([]byte(text))
 	if err != nil {
-		return err
+		return "", err
 	}
 	if _, err := prepare(made, false); err != nil {
-		return err
+		return "", err
 	}
-	return writeFileAtomic(path, []byte(text), 0o600)
+	return text, nil
 }
 
 // firstTunAddr is the address in the tunnel: what a link says its holder has
@@ -92,4 +115,23 @@ func firstTunAddr(nodes []subscribe.Node) string {
 func readPasted(in io.Reader) (string, error) {
 	b, err := io.ReadAll(io.LimitReader(in, 1<<20))
 	return string(b), err
+}
+
+// joinBy has the yamabiko that runs with the configuration at path come into a network of machines, or
+// have what somebody shares, by the line that was pasted.
+func joinBy(path, pasted string) error {
+	doc, err := conf.ParseFile(path)
+	if err != nil {
+		return err
+	}
+	line, _ := json.Marshal(map[string]string{"Line": strings.TrimSpace(pasted)})
+	resp, err := overControl(controlOf(doc), path).Post("http://localhost/mesh/join", "application/json", bytes.NewReader(line))
+	if err != nil {
+		return fmt.Errorf("no yamabiko answers that runs with %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+	if said, _ := io.ReadAll(io.LimitReader(resp.Body, 4096)); resp.StatusCode != http.StatusOK {
+		return errors.New(strings.TrimSpace(string(said)))
+	}
+	return nil
 }

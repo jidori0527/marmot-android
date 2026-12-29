@@ -111,6 +111,22 @@ class YamabikoVpnService : VpnService() {
                     }
                 }
             }
+
+            /**
+             * The core chose another exit (or lost the one it had): the
+             * adapter is given the settings it sends in place of those it has.
+             */
+            override fun changeSettings(settings: String?) {
+                if (settings == null) return
+                Thread({ changeAdapter(settings) }, "yamabiko-settings").start()
+            }
+
+            /** How many more bytes this process may take, as the runtime tells it. */
+            override fun memoryLeft(): Long {
+                val rt = Runtime.getRuntime()
+                val left = rt.maxMemory() - rt.totalMemory() + rt.freeMemory()
+                return if (left > 0) left else 0
+            }
         }
         val settingsJson = try {
             mobile.Mobile.startTunnel(config, state.path, flow)
@@ -139,48 +155,12 @@ class YamabikoVpnService : VpnService() {
         }
         // What the core says the adapter is to be given.
         val pfd = try {
-            val b = Builder()
-                .setSession("Marmot")
-                .setMtu(settings.optInt("mtu", 1380))
-                .addAddress(settings.getString("address"), settings.getInt("prefix"))
-                .addRoute("0.0.0.0", 0)
-            if (settings.optBoolean("ipv6", false)) {
-                // IPv6 comes into the adapter too, where the core refuses it,
-                // so that nothing goes beside the tunnel and applications
-                // fall back to IPv4.
-                b.addAddress(V6_ADDR, 64)
-                b.addRoute("::", 0)
-            }
-            settings.optJSONArray("dns")?.let { a ->
-                for (i in 0 until a.length()) b.addDnsServer(a.getString(i))
-            }
-            // Per-app routing. In "allow" mode only the listed packages enter
-            // the tunnel (this app is not one of them, so it stays direct);
-            // in "block" (and the default) everything but this app and the
-            // listed packages does.
-            if (perAppMode == "allow" && perApp.isNotEmpty()) {
-                for (p in perApp) {
-                    try {
-                        b.addAllowedApplication(p)
-                    } catch (_: Throwable) {
-                    }
-                }
-            } else {
-                b.addDisallowedApplication(packageName)
-                if (perAppMode == "block") {
-                    for (p in perApp) {
-                        try {
-                            b.addDisallowedApplication(p)
-                        } catch (_: Throwable) {
-                        }
-                    }
-                }
-            }
-            b.establish()
+            interfaceFor(settings)
         } catch (t: Throwable) {
             Log.w(TAG, "establish failed", t)
             null
         }
+
         if (pfd == null) {
             try {
                 mobile.Mobile.stopTunnel()
@@ -333,6 +313,48 @@ class YamabikoVpnService : VpnService() {
         }
     }
 
+    /** Builds the adapter from what the core said it is to be given. */
+    private fun interfaceFor(settings: JSONObject): ParcelFileDescriptor? {
+    val b = Builder()
+        .setSession("Marmot")
+        .setMtu(settings.optInt("mtu", 1380))
+        .addAddress(settings.getString("address"), settings.getInt("prefix"))
+        .addRoute("0.0.0.0", 0)
+    if (settings.optBoolean("ipv6", false)) {
+        // IPv6 comes into the adapter too, where the core refuses it,
+        // so that nothing goes beside the tunnel and applications
+        // fall back to IPv4.
+        b.addAddress(V6_ADDR, 64)
+        b.addRoute("::", 0)
+    }
+    settings.optJSONArray("dns")?.let { a ->
+        for (i in 0 until a.length()) b.addDnsServer(a.getString(i))
+    }
+    // Per-app routing. In "allow" mode only the listed packages enter
+    // the tunnel (this app is not one of them, so it stays direct);
+    // in "block" (and the default) everything but this app and the
+    // listed packages does.
+    if (perAppMode == "allow" && perApp.isNotEmpty()) {
+        for (p in perApp) {
+            try {
+                b.addAllowedApplication(p)
+            } catch (_: Throwable) {
+            }
+        }
+    } else {
+        b.addDisallowedApplication(packageName)
+        if (perAppMode == "block") {
+            for (p in perApp) {
+                try {
+                    b.addDisallowedApplication(p)
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+        return b.establish()
+    }
+
     /** Reads the adapter for as long as the tunnel runs: each packet goes to the core. */
     private fun readLoop(input: FileInputStream, ch: FileChannel) {
         val buf = ByteBuffer.allocateDirect(65535)
@@ -410,6 +432,33 @@ class YamabikoVpnService : VpnService() {
         val packet = ByteArray(n)
         buf.get(packet)
         batch.write(packet)
+    }
+
+    /**
+     * Gives the adapter the core's new settings: a new interface replaces the
+     * old one, the writer follows it, and the reader is restarted on it.
+     */
+    private fun changeAdapter(settingsJson: String) {
+        val s = try {
+            JSONObject(settingsJson)
+        } catch (_: Throwable) {
+            return
+        }
+        val pfd = try {
+            interfaceFor(s)
+        } catch (t: Throwable) {
+            Log.w(TAG, "the adapter did not take the new settings", t)
+            return
+        } ?: return
+        synchronized(writeLock) {
+            tun = pfd
+            out = FileOutputStream(pfd.fileDescriptor)
+        }
+        val input = FileInputStream(pfd.fileDescriptor)
+        val r = Thread({ readLoop(input, input.channel) }, "yamabiko-tun-read2")
+        reader?.interrupt()
+        reader = r
+        r.start()
     }
 
     /** A start that did not come up: take what is left down and drop the service. */

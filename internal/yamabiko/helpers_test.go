@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/relay"
-	"github.com/AFK-in-RL/yamabiko/internal/netstack"
+	"github.com/AFK-in-RL/tsubasa/netstack"
 )
 
 // phone stands for a phone's system: what its applications send into the
