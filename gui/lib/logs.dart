@@ -3,8 +3,6 @@
 // What yamabiko logged, read from its control plane (GET /logs) a second at a
 // time while this page is open.
 
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
@@ -12,6 +10,7 @@ import 'editing.dart';
 import 'l10n.dart';
 import 'rail.dart';
 import 'theme.dart';
+import 'follow.dart';
 
 /// One line of the log, with the number yamabiko gave it.
 class LogLine {
@@ -49,7 +48,7 @@ class LogPage {
 
 class LogsView extends StatefulWidget {
   /// Reads the lines after a number.
-  final Future<LogPage> Function(int after) read;
+  final Future<LogPage> Function(int after, {bool wait}) read;
 
   /// How many lines the page keeps.
   final int keep;
@@ -63,7 +62,7 @@ class LogsView extends StatefulWidget {
   State<LogsView> createState() => _LogsViewState();
 }
 
-class _LogsViewState extends State<LogsView> {
+class _LogsViewState extends State<LogsView> with Follow {
   final List<LogLine> _lines = [];
   final ScrollController _scroll = ScrollController();
   final TextEditingController _filter = TextEditingController();
@@ -71,32 +70,20 @@ class _LogsViewState extends State<LogsView> {
   int _after = 0;
   String? _error;
   bool _follow = true;
-  bool _reading = false;
   bool _fromDisk = false; // the lines are the file's
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _read();
-    _timer = Timer.periodic(const Duration(seconds: 1), (_) => _read());
-  }
-
   @override
   void dispose() {
-    _timer?.cancel();
     _scroll.dispose();
     _filter.dispose();
     _filterFocus.dispose();
     super.dispose();
   }
 
-  Future<void> _read() async {
-    if (_reading) return;
-    _reading = true;
+  @override
+  Future<String?> ask(String? since) async {
     try {
-      final page = await widget.read(_after);
-      if (!mounted) return;
+      final page = await widget.read(_after, wait: since != null);
+      if (!mounted) return null;
       setState(() {
         // A newest line numbered below what was asked after: yamabiko was
         // started again and counts from one. What it sent is its whole log.
@@ -110,6 +97,7 @@ class _LogsViewState extends State<LogsView> {
         _error = null;
       });
       if (_follow && page.lines.isNotEmpty) _toEnd();
+      return '$_after';
     } catch (e) {
       var kept = const <String>[];
       if (_lines.isEmpty || _fromDisk) {
@@ -117,7 +105,7 @@ class _LogsViewState extends State<LogsView> {
           kept = await widget.onDisk?.call() ?? kept;
         } catch (_) {/* none is kept, or it is not ours to read */}
       }
-      if (!mounted) return;
+      if (!mounted) return null;
       setState(() {
         _error = '$e';
         if (kept.isEmpty) return;
@@ -127,8 +115,7 @@ class _LogsViewState extends State<LogsView> {
           ..addAll([for (final (n, l) in kept.indexed) LogLine(n + 1, l)]);
       });
       if (_follow && kept.isNotEmpty) _toEnd();
-    } finally {
-      _reading = false;
+      return null;
     }
   }
 
@@ -149,58 +136,33 @@ class _LogsViewState extends State<LogsView> {
   @override
   Widget build(BuildContext context) {
     final shown = _shown;
-    final mono = TextStyle(
-        fontFamily: 'Consolas',
-        fontFamilyFallback: const [
-          'Cascadia Mono',
-          'DejaVu Sans Mono',
-          'monospace'
-        ],
-        fontSize: 12,
-        height: 1.45,
-        color: context.ink);
+    final said = mono.copyWith(height: 1.45, color: context.ink);
     return Keys(
       find: _filterFocus,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(28, 0, 28, 20),
+        padding: EdgeInsets.fromLTRB(context.side, 0, context.side, 20),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          BarHeading(tr('Log'),
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                Text(
-                    _error != null
-                        ? tr('no contact')
-                        : (shown.length == _lines.length
-                            ? (_lines.length == 1
-                                ? tr('1 line')
-                                : tr('{n} lines', {'n': _lines.length}))
-                            : tr('{shown} of {n} lines',
-                                {'shown': shown.length, 'n': _lines.length})),
-                    key: const ValueKey('log-count'),
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: _error != null
-                            ? context.stopped
-                            : context.inkSoft)),
-                const SizedBox(width: 14),
-                SizedBox(
-                  width: 220,
-                  height: 34,
-                  child: TextField(
-                    key: const ValueKey('log-filter'),
-                    controller: _filter,
-                    focusNode: _filterFocus,
-                    onChanged: (_) => setState(() {}),
-                    style: const TextStyle(fontSize: 13),
-                    decoration: InputDecoration(
-                        isDense: true,
-                        prefixIcon: const Icon(Icons.search, size: 16),
-                        prefixIconConstraints:
-                            const BoxConstraints(minWidth: 32, minHeight: 0),
-                        hintText: tr('Find in the log'),
-                        contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 8)),
-                  ),
-                ),
+          FindHeading(tr('Log'),
+              said: Text(
+                  _error != null
+                      ? tr('no contact')
+                      : (shown.length == _lines.length
+                          ? (_lines.length == 1
+                              ? tr('1 line')
+                              : tr('{n} lines', {'n': _lines.length}))
+                          : tr('{shown} of {n} lines',
+                              {'shown': shown.length, 'n': _lines.length})),
+                  key: const ValueKey('log-count'),
+                  style: TextStyle(
+                      fontSize: 12,
+                      color:
+                          _error != null ? context.stopped : context.inkSoft)),
+              field: const ValueKey('log-filter'),
+              find: _filter,
+              focus: _filterFocus,
+              hint: tr('Find in the log'),
+              changed: () => setState(() {}),
+              more: [
                 const SizedBox(width: 8),
                 FilterChip(
                   label: Text(tr('Follow')),
@@ -219,7 +181,7 @@ class _LogsViewState extends State<LogsView> {
                       : () => Clipboard.setData(ClipboardData(
                           text: shown.map((l) => l.text).join('\n'))),
                 ),
-              ])),
+              ]),
           Expanded(
             child: Container(
               width: double.infinity,
@@ -262,7 +224,7 @@ class _LogsViewState extends State<LogsView> {
                                             TextStyle(color: context.inkFaint)),
                                   TextSpan(text: rest),
                                 ]),
-                                style: mono);
+                                style: said);
                           },
                         ),
                       ),

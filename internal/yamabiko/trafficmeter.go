@@ -7,7 +7,7 @@ import (
 	"net"
 	"net/netip"
 
-	"github.com/AFK-in-RL/yamabiko/internal/netstack"
+	"github.com/AFK-in-RL/tsubasa/netstack"
 	"github.com/AFK-in-RL/yamabiko/internal/traffic"
 )
 
@@ -99,24 +99,30 @@ func (c *meterConn) Write(p []byte) (int, error) {
 }
 
 // meterDialer opens the connections that go outside the tunnel (the direct
-// engine's) and counts them as they move.
+// engine's, or the streams) and counts them as they move. The application's
+// own socket is read from the context, where the stack that dials puts it
+// (netstack.Source): it is the flow's local address in the ledger.
 type meterDialer struct {
 	dialer netstack.Dialer
 	m      *traffic.Meter
+	route  string // traffic.RouteDirect or traffic.RouteProxy; empty: direct
 }
 
 func (d *meterDialer) DialContext(ctx context.Context, network, addr string) (net.Conn, error) {
-	return d.DialFlow(ctx, network, "", addr)
-}
-
-// DialFlow is DialContext for a flow whose application-side socket is known.
-func (d *meterDialer) DialFlow(ctx context.Context, network, local, addr string) (net.Conn, error) {
 	c, err := d.dialer.DialContext(ctx, network, addr)
 	if err != nil {
 		return nil, err
 	}
+	local := ""
+	if s := netstack.Source(ctx); s.IsValid() {
+		local = s.String()
+	}
 	proto, l, r := flowOfNet(network, local, addr)
-	return &meterConn{Conn: c, m: d.m, host: hostOnly(addr), route: traffic.RouteDirect, proto: proto, local: l, remote: r, sni: true}, nil
+	route := d.route
+	if route == "" {
+		route = traffic.RouteDirect
+	}
+	return &meterConn{Conn: c, m: d.m, host: hostOnly(addr), route: route, proto: proto, local: l, remote: r, sni: true}, nil
 }
 
 // ipv4Ends reads an IPv4 packet's source and destination addresses.

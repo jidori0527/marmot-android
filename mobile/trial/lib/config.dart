@@ -104,7 +104,7 @@ String buildConfig(
     b.writeln('exits = [${exits.map((e) => '"${e.$1}=${e.$2}"').join(', ')}]');
   }
   b
-    ..writeln('transport = "$transport"')
+    ..writeln('transport = "${wireTransport(transport)}"')
     ..writeln('tun-addr = "${_tunAddr(node.tunAddr)}"')
     ..writeln('paths = ${batterySaver ? 1 : node.paths}')
     ..writeln('keepalive = "15s"')

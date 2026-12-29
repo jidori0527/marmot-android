@@ -13,13 +13,20 @@ String _normTransport(String? v) {
     case 'udp':
       return 'udp';
     case 'tcp':
-      return 'tcp';
+    case 'faketcp':
+      return 'tcp'; // the UI's name for the fake-TCP wire
     case 'auto':
+    case 'faketcp-auto':
       return 'auto';
     default:
       return 'auto';
   }
 }
+
+/// The transport name the core's config and the tsubasa:// link know this
+/// client's choice by: "udp", "faketcp" or "faketcp-auto".
+String wireTransport(String t) =>
+    t == 'tcp' ? 'faketcp' : (t == 'auto' ? 'faketcp-auto' : 'udp');
 
 class NodeConfig {
   final String name;
@@ -146,7 +153,7 @@ class NodeConfig {
     } else {
       q['obfs'] = obfs ? (obfsPrefix == 'tls' ? 'tls' : 'quic') : 'none';
     }
-    if (transport != 'auto') q['transport'] = transport;
+    q['transport'] = wireTransport(transport);
     if (paths != 4) q['paths'] = '$paths';
     if (hop.isNotEmpty) q['hop'] = hop;
     if (sni.isNotEmpty) q['sni'] = sni;
