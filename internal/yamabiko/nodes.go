@@ -14,9 +14,9 @@ import (
 	"github.com/AFK-in-RL/tsubasa/conf"
 	"github.com/AFK-in-RL/tsubasa/crypto"
 	"github.com/AFK-in-RL/tsubasa/relay"
-	"github.com/AFK-in-RL/tsubasa/subscribe"
 	"github.com/AFK-in-RL/yamabiko/internal/approute"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
+	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
 const maxConfiguredNodes = 4096

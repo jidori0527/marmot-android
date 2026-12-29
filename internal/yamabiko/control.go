@@ -26,13 +26,14 @@ import (
 	"github.com/AFK-in-RL/tsubasa/metrics"
 	"github.com/AFK-in-RL/tsubasa/relay"
 	"github.com/AFK-in-RL/tsubasa/streamconn"
-	"github.com/AFK-in-RL/tsubasa/subscribe"
 	"github.com/AFK-in-RL/tsubasa/version"
 	"github.com/AFK-in-RL/yamabiko/internal/appengine"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
 	"github.com/AFK-in-RL/yamabiko/internal/netstack"
 	"github.com/AFK-in-RL/yamabiko/internal/procmatch"
 	"github.com/AFK-in-RL/yamabiko/internal/qr"
+	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
+	"github.com/AFK-in-RL/yamabiko/internal/traffic"
 )
 
 // nodeStat is one node's probe result (GET /nodes).
@@ -139,7 +140,7 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 		return nil, "", err
 	}
 	srv := &http.Server{
-		Handler:           newControl(cli, exits, cfgPath, engine, ns, desk, quit),
+		Handler:           newControl(cli, exits, cfgPath, engine, ns, desk, quit, nil, nil),
 		ConnContext:       markSocket,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
@@ -164,7 +165,7 @@ func runControl(addr string, cli relay.Transport, exits []string, cfgPath string
 // requests. A run with no address to listen on -- inside a phone's VPN
 // service, where another application could reach a local port -- asks it
 // directly (Tunnel.Control).
-func newControl(cli relay.Transport, exits []string, cfgPath string, engine *appengine.Engine, ns *netstack.Engine, desk *names.Desk, quit func()) http.Handler {
+func newControl(cli relay.Transport, exits []string, cfgPath string, engine *appengine.Engine, ns *netstack.Engine, desk *names.Desk, quit func(), meter *traffic.Meter, dial func(context.Context, string, string) (net.Conn, error)) http.Handler {
 	var configMu sync.Mutex // serializes config read-modify-write operations
 	status := func() map[string]any {
 		i := cli.ActiveServer()
@@ -177,6 +178,9 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 			"version": version.Version,
 			"exits":   exits,
 			"stats":   metrics.Snapshot(cli.Stats(), cli.Hops()),
+		}
+		if tn, ok := cli.(interface{ TransportName() string }); ok {
+			m["transport"] = tn.TransportName() // udp, or tcp while on the stream
 		}
 		if serviceRun.user != "" {
 			m["service"] = map[string]bool{"auto": serviceRun.auto.Load()}
@@ -259,6 +263,49 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 		_ = enc.Encode(v)
 	}
 	mux := http.NewServeMux()
+	if meter != nil {
+		// /traffic: the day's ledger, with its entries the flow table keeps.
+		// ?days=N asks for the ledger over the last N days, today included
+		// (1 = today, the default).
+		mux.HandleFunc("/traffic", func(w http.ResponseWriter, r *http.Request) {
+			if !requireGET(w, r) {
+				return
+			}
+			days := 1
+			if q := r.URL.Query().Get("days"); q != "" {
+				if n, err := strconv.Atoi(q); err == nil && n > 0 {
+					days = n
+				}
+			}
+			writeJSON(w, meter.Range(days))
+		})
+		// /traffic/owners: GET lists the flows the ledger has no application
+		// for yet; POST takes the system's answer for them (a JSON array of
+		// {proto, local, remote, app}, app "" when it could not say).
+		mux.HandleFunc("/traffic/owners", func(w http.ResponseWriter, r *http.Request) {
+			switch r.Method {
+			case http.MethodGet:
+				writeJSON(w, meter.Pending(64))
+			case http.MethodPost:
+				var in []struct {
+					Proto  string `json:"proto"`
+					Local  string `json:"local"`
+					Remote string `json:"remote"`
+					App    string `json:"app"`
+				}
+				if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&in); err != nil {
+					http.Error(w, "bad json: "+err.Error(), http.StatusBadRequest)
+					return
+				}
+				for _, f := range in {
+					meter.Resolve(f.Proto, f.Local, f.Remote, f.App)
+				}
+				w.WriteHeader(http.StatusNoContent)
+			default:
+				http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+			}
+		})
+	}
 	mux.HandleFunc("/healthz", func(w http.ResponseWriter, r *http.Request) {
 		if !requireGET(w, r) {
 			return
@@ -273,6 +320,8 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4")
 		_, _ = io.WriteString(w, metrics.Prometheus(cli.Stats(), cli.Hops()))
 	})
+	// GET /speed: a download through the tunnel itself, for the speed test.
+	mux.HandleFunc("/speed", speedHandler(dial))
 	mux.HandleFunc("/switch", func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodPost {
 			http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -794,7 +843,7 @@ func newControl(cli relay.Transport, exits []string, cfgPath string, engine *app
 			list = append(list, map[string]any{"name": n, "links": socksLinks(d, n, keys[n])})
 		}
 		writeJSON(w, map[string]any{
-			"listen": d.Str("socks-listen", ""),
+			"listen": proxyListen(d),
 			"keys":   list,
 		})
 	})

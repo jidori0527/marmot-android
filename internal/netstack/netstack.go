@@ -54,6 +54,13 @@ type Dialer interface {
 	DialContext(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
+// FlowDialer is a Dialer that is also told the application's own socket of
+// the flow it is dialling for (local, "ip:port"): the tuple the system needs
+// to say which application owns the connection.
+type FlowDialer interface {
+	DialFlow(ctx context.Context, network, local, addr string) (net.Conn, error)
+}
+
 type sourceKey struct{}
 
 // Source is the application's end of the connection a Dialer is asked to open
@@ -234,8 +241,21 @@ func (e *Engine) relay(network string, app net.Conn, id stack.TransportEndpointI
 	defer app.Close()
 	stopApp := context.AfterFunc(e.ctx, func() { _ = app.Close() })
 	defer stopApp()
-	ctx, cancel := context.WithTimeout(context.WithValue(e.ctx, sourceKey{}, srcOf(id)), e.dialTO)
-	remote, err := e.dialer.DialContext(ctx, network, dstOf(id))
+	src := srcOf(id)
+	ctx, cancel := context.WithTimeout(context.WithValue(e.ctx, sourceKey{}, src), e.dialTO)
+	local := ""
+	if src.IsValid() {
+		local = src.String()
+	} else if a := app.RemoteAddr(); a != nil {
+		local = a.String()
+	}
+	var remote net.Conn
+	var err error
+	if fd, ok := e.dialer.(FlowDialer); ok && local != "" {
+		remote, err = fd.DialFlow(ctx, network, local, dstOf(id))
+	} else {
+		remote, err = e.dialer.DialContext(ctx, network, dstOf(id))
+	}
 	cancel()
 	if err != nil {
 		e.cDialFail.Add(1)

@@ -168,16 +168,18 @@ class CoreLauncher {
 
   /// Whether a configuration makes yamabiko create a network adapter, which is
   /// what needs administrator rights. One that only listens as a local proxy
-  /// (`socks-listen`) does not.
+  /// does not: as `mode` says, or without it where `socks-listen` is set.
   static bool needsRights(String toml) {
+    String? mode, listen;
     for (final raw in toml.split('\n')) {
       final line = raw.trim();
-      if (line.startsWith('[')) break; // the key is a top-level one
-      final m =
-          RegExp(r'''^socks-listen\s*=\s*["']([^"']*)["']''').firstMatch(line);
-      if (m != null && m.group(1)!.trim().isNotEmpty) return false;
+      if (line.startsWith('[')) break; // the keys are top-level ones
+      final m = RegExp(r'''^(mode|socks-listen)\s*=\s*["']([^"']*)["']''')
+          .firstMatch(line);
+      if (m?.group(1) == 'mode') mode = m!.group(2);
+      if (m?.group(1) == 'socks-listen') listen = m!.group(2)!.trim();
     }
-    return true;
+    return mode == 'adapter' || (listen ?? '').isEmpty;
   }
 
   /// What a shell is told, to start yamabiko and leave it running with none

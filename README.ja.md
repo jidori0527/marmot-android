@@ -26,6 +26,8 @@ TSUBASA_PASSWORD='a long random secret' \
 
 **`-streams` を省かないでください。質の悪い経路での速度のほとんどはここから来ます。** 付いていれば TCP はストリームとして運ばれます。付いていないサーバーでも yamabiko は動きますが、TCP はパケットのまま運ばれます。100 Mbit/s の経路でパケットの 5 % が失われるとき、ダウンロードは前者で 88 Mbit/s、後者で 10〜64 Mbit/s です。プログラムは `tsubasa-tun` でなければなりません。`tsubasa-server` はストリームを受け付けません。
 
+サーバーを選べるなら、AVX-512、GFNI、VAES を備えたプロセッサのもの（Intel は Ice Lake 以降、AMD は Zen 4 以降）をおすすめします。どれだけ違うかは [tsubasa の README](https://github.com/AFK-in-RL/tsubasa/blob/main/README.ja.md#サーバーの選び方)にあります。
+
 複数のクライアントを受け入れるには `-multi` を加えます。その場合、クライアントごとに別の `tun-addr` が必要です。tsubasa の [`deploy/exit.toml.example`](https://github.com/AFK-in-RL/tsubasa/blob/main/deploy/exit.toml.example) は、このコマンドを設定ファイルにしたものです。各行に説明があり、対になる `yamabiko.toml` も載せてあります。サーバーを常時動かすためのユニットは tsubasa の `deploy/systemd/` にあります。
 
 **2. サーバーのリンクをパネルに貼り付ける。** サーバーのコマンドに `-link` と、接続に使うアドレスを付けて実行すると、リンクを表示して終了します。

@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
-	"github.com/AFK-in-RL/tsubasa/subscribe"
+	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
 // firstConfig writes the configuration of a first start to path, from what

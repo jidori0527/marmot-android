@@ -4,6 +4,7 @@
 // save changes what was changed and nothing that was saved elsewhere since.
 
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -87,6 +88,11 @@ Finder setting(String key) => find.byWidgetPredicate((w) =>
     w.key is ValueKey<String> &&
     (w.key as ValueKey<String>).value.startsWith('set:$key'));
 
+// What goes with a letter to make a shortcut (editing.dart).
+final commandKey = Platform.isMacOS
+    ? LogicalKeyboardKey.metaLeft
+    : LogicalKeyboardKey.controlLeft;
+
 void main() {
   test('what was changed is put into the configuration as it is by then', () {
     expect(
@@ -145,9 +151,9 @@ void main() {
     expect(find.text('30M'), findsWidgets);
     expect(p.marked(tester, 2), isFalse);
     await tester.tap(setting('max_rate'));
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(commandKey);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyS);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyUpEvent(commandKey);
     await p.settle(tester);
     expect(p.fields['max_rate'], '30M');
     expect(p.fields['route_rules'], contains('suffix,added.example,direct'));

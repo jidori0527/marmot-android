@@ -18,7 +18,7 @@ $T = Join-Path ([IO.Path]::GetTempPath()) ('ye2e' + (Get-Random)); New-Item -Ite
 $pw = 'windows-e2e-not-a-secret'
 $C = 'http://127.0.0.1:39301'
 function Say($m) { Write-Host ('{0:HH:mm:ss.fff}  {1}' -f (Get-Date), $m) }
-function Fail($m) { Write-Host "FAIL: $m"; foreach ($f in 'y.log', 'y.log.old', 'err.txt', 'exit.txt') { if (Test-Path "$T\$f") { Write-Host "--- $f"; Get-Content "$T\$f" -Tail 40 } }; exit 1 }
+function Fail($m) { Write-Host "FAIL: $m"; foreach ($f in 'y.log', 'y.log.old', 'err.txt', 'exit.txt') { if (Test-Path "$T\$f") { Write-Host "--- $f"; Get-Content "$T\$f" -Tail 40 | Out-Host } }; exit 1 }
 function Until($what, $secs, [scriptblock]$ok) { $w = [Diagnostics.Stopwatch]::StartNew(); while ($w.Elapsed.TotalSeconds -lt $secs) { try { if (& $ok) { return $w.ElapsedMilliseconds } } catch { }; Start-Sleep -Milliseconds 20 }; Fail "no $what in $secs s" }
 function Status { Invoke-RestMethod "$C/status" -TimeoutSec 3 }
 function By($ip) { (Find-NetRoute -RemoteIPAddress $ip -ErrorAction SilentlyContinue | Select-Object -First 1).InterfaceAlias }
@@ -38,6 +38,7 @@ ipv6 = "direct"
 [names]
 enabled = false
 "@ | Set-Content -Encoding ascii "$T\y.toml"
+Copy-Item "$T\y.toml" "$T\first.toml"
 $exit = Start-Process "$B\trialexit.exe" -ArgumentList '-listen', '127.0.0.1:39792', '-password', $pw, '-any', '-page', 20971520 -PassThru -WindowStyle Hidden -RedirectStandardOutput "$T\exit.txt" -RedirectStandardError "$T\exit2.txt"
 $script:y = $null
 function Up { $script:y = Start-Process "$B\yamabiko.exe" -ArgumentList '-config', "$T\y.toml", '-log', "$T\y.log" -PassThru -WindowStyle Hidden -RedirectStandardError "$T\err.txt" -RedirectStandardOutput "$T\out.txt" }
@@ -67,7 +68,8 @@ try {
 	if (-not $script:y.WaitForExit(20000)) { Fail 'it did not stop' }; Say "stopped in $($w.ElapsedMilliseconds) ms"
 	if ((By 203.0.113.5) -eq $Tun -or (Routes)) { Fail "after it stopped: $(Routes) routes left, 203.0.113.5 by $(By 203.0.113.5)" }
 	if (Get-NetAdapter -Name $Tun -ErrorAction SilentlyContinue) { Fail 'the adapter is still there' }; Say 'the routes and the adapter are gone'
-	# stopped while it waits for a server
+	# stopped while it waits for a server: the first again, for the move to the second was kept
+	Copy-Item -Force "$T\first.toml" "$T\y.toml"
 	Up; Until 'control plane, second run' 20 { (Status).waiting.name -eq 'first' } | Out-Null; $w = [Diagnostics.Stopwatch]::StartNew(); try { Invoke-RestMethod -Method Post "$C/quit" -TimeoutSec 5 | Out-Null } catch { }
 	if (-not $script:y.WaitForExit(20000)) { Fail 'it did not stop while it waited' }; Say "stopped while it waited, in $($w.ElapsedMilliseconds) ms"; if (Routes) { Fail 'routes are left' }
 	# killed, and what the next run makes of what it left

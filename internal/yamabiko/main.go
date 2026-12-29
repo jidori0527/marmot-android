@@ -42,7 +42,6 @@ import (
 	"github.com/AFK-in-RL/tsubasa/netcfg"
 	"github.com/AFK-in-RL/tsubasa/relay"
 	"github.com/AFK-in-RL/tsubasa/streamconn"
-	"github.com/AFK-in-RL/tsubasa/subscribe"
 	"github.com/AFK-in-RL/tsubasa/tun"
 	"github.com/AFK-in-RL/tsubasa/version"
 	"github.com/AFK-in-RL/yamabiko/internal/appengine"
@@ -51,6 +50,7 @@ import (
 	"github.com/AFK-in-RL/yamabiko/internal/names"
 	"github.com/AFK-in-RL/yamabiko/internal/netstack"
 	"github.com/AFK-in-RL/yamabiko/internal/procmatch"
+	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
 // knownKeys is every config key yamabiko reads. Unknown keys are rejected so a
@@ -71,12 +71,13 @@ var knownKeys = map[string]bool{
 	"apps.enabled": true, "apps.smart-dns": true,
 	"apps.direct": true, "apps.smart": true, "apps.proxy": true,
 	"transport": true, "tcp-sni": true, "tcp-insecure": true,
-	"socks-listen": true, "reorder": true, "reorder-hold": true, "reorder-depth": true, "paths": true,
+	"mode": true, "socks-listen": true, "reorder": true, "reorder-hold": true, "reorder-depth": true, "paths": true,
 	"subscription.url": true, "subscription.updated": true, "subscription.nodes": true,
 	"names.enabled": true, "names.auto": true, "names.domestic": true, "names.probe": true, "names.subnet": true,
 	"names.remember": true, "names.serve-stale": true,
 	"streams.tcp": true, "streams.udp": true,
-	"socks.allow": true, "socks.no-key": true, // and socks-keys.<device>, lanes.<lane>
+	"traffic.lookup": true,
+	"socks.allow":    true, "socks.no-key": true, // and socks-keys.<device>, lanes.<lane>
 	"gateway.enabled": true, "gateway.lan": true,
 }
 
@@ -104,9 +105,19 @@ type prepared struct {
 // hold a quarter of it between them, and never less than the 64 kB the
 // stream layer is tested with. The rate does not pay for it: over a
 // simulated path of 100 Mbit/s and 160 ms, 96 MB went in 9.2 s with 64 kB,
-// with 1.1 MB and with 8 MB alike.
-func sendBufferFor(limit int64) int {
+// with 1.1 MB and with 8 MB alike. An Android build holds 1 MiB per stream
+// whatever the limit (see sendBufferForOS).
+func sendBufferFor(limit int64) int { return sendBufferForOS(runtime.GOOS, limit) }
+
+func sendBufferForOS(goos string, limit int64) int {
 	const own = 8 << 20
+	// Android: the OS stops a VPN service that holds too much memory, and a
+	// phone path never needs the desktop bound. 1 MiB per upload stream is
+	// what the stream layer was tested at with the same rate; the rest of
+	// the buffer is left to the path.
+	if goos == "android" {
+		return 1 << 20
+	}
 	if limit/32 >= own {
 		return 0
 	}
@@ -180,7 +191,7 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 		}
 	}
 	tunAddr := doc.Str("tun-addr", "")
-	if tunAddr == "" && strings.TrimSpace(doc.Str("socks-listen", "")) == "" {
+	if tunAddr == "" && proxyListen(doc) == "" {
 		return nil, errors.New("tun-addr required (e.g. tun-addr = \"10.9.0.2/24\")")
 	}
 
@@ -220,7 +231,9 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 		Transport: relayTransportForYamabiko(tp),
 		Autotune:  doc.Dur("autotune", 0), Report: doc.Dur("report", 0),
 	}
-	cfg.Measure = cfg.CC || cfg.Autotune > 0 || cfg.Report > 0
+	// transport = auto judges UDP by PathStat.Sent: in rc.3 those counts are
+	// kept only when acks are on, so turn them on (paths > 1 does it too).
+	cfg.Measure = cfg.CC || cfg.Autotune > 0 || cfg.Report > 0 || tp == yamabikoTransportAutoTCP
 	// A process told how much memory to keep within holds less of what its
 	// streams have not sent: see sendBufferFor.
 	cfg.StreamSendBuffer = sendBufferFor(debug.SetMemoryLimit(-1))
@@ -248,7 +261,7 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 	// With the adapter, the host's traffic goes into the tunnel, and the
 	// tunnel's own wire must not: see wireControl.
 	tunName := doc.Str("tun", "yamabiko0")
-	if strings.TrimSpace(doc.Str("socks-listen", "")) == "" {
+	if proxyListen(doc) == "" {
 		cfg.Control = wireControl(tunName)
 		probeControl = cfg.Control
 	}
@@ -361,7 +374,7 @@ func run(path string, verbose bool) {
 
 	// SOCKS/HTTP "system proxy" mode: no TUN, no admin — a netstack originates
 	// proxied connections over the tunnel. Mutually exclusive with the TUN path.
-	if socksAddr := strings.TrimSpace(doc.Str("socks-listen", "")); socksAddr != "" {
+	if socksAddr := proxyListen(doc); socksAddr != "" {
 		ctx, stop := untilStopped()
 		defer stop()
 		if err := runSocksMode(ctx, doc, cfg, addrs, exitNames, socksAddr, path, nil); err != nil {

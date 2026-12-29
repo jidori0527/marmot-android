@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Where the FileProvider may hand files out from: the update package is
+     downloaded into the app's cache (cache/updates). -->
+<paths>
+    <cache-path name="updates" path="updates/" />
+</paths>

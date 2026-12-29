@@ -49,6 +49,8 @@ tun-addr = "10.9.0.2/24"
 		"names off, nobody to ask":        "[names]\nenabled = false\ndomestic = []\nprobe = []\n",
 		"no probes, nobody to probe":      "[names]\nauto = false\nprobe = []\n",
 		"a subnet given with host bits":   "[names]\nsubnet = \"101.80.7.9/24\"\n",
+		"traffic lookup on":               "[traffic]\nlookup = true\n",
+		"traffic lookup off":              "[traffic]\nlookup = false\n",
 	} {
 		if err := validateYamabikoDoc(mustDoc(t, base+extra)); err != nil {
 			t.Fatalf("%s should validate: %v", name, err)
@@ -59,6 +61,7 @@ tun-addr = "10.9.0.2/24"
 		cfg  string
 	}{
 		{"bad transport", base + `transport = "bogus"` + "\n"},
+		{"bad traffic lookup", base + "\n[traffic]\nlookup = sometimes\n"},
 		{"bad window", base + `window = "560-340"` + "\n"},
 		{"bad route rule", base + `
 [route]
@@ -314,6 +317,102 @@ func postText(url, body string) (*http.Response, error) {
 	return http.Post(url, "text/plain", strings.NewReader(body))
 }
 
+// TestAndroidTunnelConfigValidates checks the configuration the Android app
+// writes (lib/config.dart buildConfig) passes validation, [traffic] lookup
+// included.
+func TestAndroidTunnelConfigValidates(t *testing.T) {
+	t.Setenv("TSUBASA_PASSWORD", "")
+	cfg := `
+password = "pw"
+verbose = true
+exits = ["NL-Example=203.0.113.45:15300"]
+transport = "udp"
+tun-addr = "10.9.0.2/24"
+paths = 4
+keepalive = "15s"
+reorder = true
+[fec]
+enabled = true
+gen = 16
+min = 1
+target = 0.001
+harq = true
+[obfs]
+enabled = true
+prefix = "none"
+[streams]
+tcp = true
+udp = false
+[route]
+china-direct = true
+split = "client"
+ipv6 = "block"
+[traffic]
+lookup = true
+`
+	if err := validateYamabikoDoc(mustDoc(t, cfg)); err != nil {
+		t.Fatalf("android tunnel config: %v", err)
+	}
+}
+
+// TestAndroidLanesConfigValidates checks the nodes-mode configuration the
+// Android app writes when lanes are set: nodes as tsubasa:// links (with its
+// obfs=quic spelling), active naming the node in use, a name rule that ends
+// in a lane, and [lanes].
+func TestAndroidLanesConfigValidates(t *testing.T) {
+	t.Setenv("TSUBASA_PASSWORD", "")
+	cfg := `
+password = "pw"
+verbose = true
+nodes = ["tsubasa://pw@203.0.113.45:15300?obfs=quic#NL", "tsubasa://q@203.0.113.7:15300?transport=tcp&obfs=tls&sni=a.example#JP"]
+active = "NL"
+transport = "udp"
+tun-addr = "10.9.0.2/24"
+paths = 4
+keepalive = "15s"
+reorder = true
+[fec]
+enabled = true
+gen = 16
+min = 1
+target = 0.001
+harq = true
+[obfs]
+enabled = true
+prefix = "none"
+[streams]
+tcp = true
+udp = false
+[route]
+china-direct = true
+split = "client"
+ipv6 = "block"
+rules = ["suffix,example.org,work"]
+[traffic]
+lookup = true
+[lanes]
+work = "JP"
+`
+	d := mustDoc(t, cfg)
+	if err := validateYamabikoDoc(d); err != nil {
+		t.Fatalf("android lanes config: %v", err)
+	}
+	pre, err := prepare(d, false)
+	if err != nil {
+		t.Fatalf("prepare: %v", err)
+	}
+	if !pre.haveNode || pre.activeNode.Name != "NL" {
+		t.Fatalf("active node = %+v (have=%v), want NL", pre.activeNode, pre.haveNode)
+	}
+	if !pre.activeNodeBuild.Cfg.Obfs || pre.activeNodeBuild.Cfg.ObfsPrefix != "none" {
+		t.Fatalf("active node obfs = %v/%q, want on with prefix none", pre.activeNodeBuild.Cfg.Obfs, pre.activeNodeBuild.Cfg.ObfsPrefix)
+	}
+	lanes, err := lanesFromDoc(d)
+	if err != nil || lanes["work"] != "JP" {
+		t.Fatalf("lanes = %v (%v)", lanes, err)
+	}
+}
+
 // The look in a config: it needs the name to ask for and the udp transport, it
 // takes the obfuscation's place, and "none" is no look.
 func TestValidateTheLook(t *testing.T) {
@@ -378,5 +477,34 @@ func TestFieldsWriteTheLook(t *testing.T) {
 	}
 	if len(targets) != 1 || targets[0].Look != "quic" || targets[0].SNI != "www.example.org" {
 		t.Fatalf("probe targets %+v", targets)
+	}
+}
+
+// What is set for the adapter and for the proxy stays in the file while
+// yamabiko is the other; without a mode an address to listen at makes a proxy.
+func TestAModeKeepsWhatIsSetForTheOther(t *testing.T) {
+	const both = "exits = [\"a=192.0.2.1:15300\"]\npassword = \"p\"\ntun-addr = \"10.9.0.2/24\"\nsocks-listen = \"127.0.0.1:7890\"\n"
+	for _, c := range []struct{ what, toml, listens, refused string }{
+		{"no mode", both, "127.0.0.1:7890", ""},
+		{"adapter", "mode = \"adapter\"\n" + both, "", ""},
+		{"proxy", "mode = \"proxy\"\n" + both, "127.0.0.1:7890", ""},
+		{"an adapter with servers", "mode = \"adapter\"\nnodes = [\"tsubasa://p@192.0.2.1:15300#a\"]\ntun-addr = \"10.9.0.2/24\"\nsocks-listen = \"127.0.0.1:7890\"\n", "", ""},
+		{"a proxy with a gateway set", "mode = \"proxy\"\n" + both + "[gateway]\nenabled = true\n", "127.0.0.1:7890", ""},
+		{"no mode, and a gateway set", both + "[gateway]\nenabled = true\n", "127.0.0.1:7890", "gateway.enabled"},
+		{"a proxy with nowhere to listen", "mode = \"proxy\"\nexits = [\"a=192.0.2.1:15300\"]\npassword = \"p\"\ntun-addr = \"10.9.0.2/24\"\n", "", "socks-listen"},
+		{"no such mode", "mode = \"both\"\n" + both, "127.0.0.1:7890", "neither"},
+	} {
+		d := mustDoc(t, c.toml)
+		err := validateYamabikoDoc(d)
+		if got := proxyListen(d); got != c.listens || (err == nil) != (c.refused == "") || err != nil && !strings.Contains(err.Error(), c.refused) {
+			t.Errorf("%s: listens at %q, %v", c.what, got, err)
+		}
+		if err != nil {
+			continue
+		}
+		again := mustDoc(t, composeTOML(fieldsFromDoc(d), "p"))
+		if proxyListen(again) != c.listens || again.Str("socks-listen", "") != d.Str("socks-listen", "") || again.Bool("gateway.enabled", false) != d.Bool("gateway.enabled", false) {
+			t.Errorf("%s: written by the form as\n%s", c.what, composeTOML(fieldsFromDoc(d), "p"))
+		}
 	}
 }

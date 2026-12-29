@@ -385,6 +385,32 @@ func (l *liveClient) assignLocked(lane string, r *liveRun) {
 	}
 }
 
+// swapTransport gives the default lane another transport in place of the one
+// it has: new connections go to t's port. retired: the old port is retired
+// at once, so its connections' next packets are placed on the new client;
+// else the old client finishes what it carries and is left to the usual
+// retirement when quiet.
+func (l *liveClient) swapTransport(t relay.Transport, port *tunPort, cancel context.CancelFunc, retired bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	prev := l.at[defaultLane]
+	if prev == nil {
+		cancel()
+		l.mux.Retire(port)
+		return
+	}
+	r := &liveRun{t: t, port: port, cancel: cancel, name: prev.name, offset: prev.offset, since: time.Now()}
+	l.at[defaultLane] = r
+	l.mux.Activate(port)
+	if retired {
+		l.mux.Retire(prev.port)
+		prev.cancel()
+	}
+	l.releaseLocked(prev)
+	close(l.changed)
+	l.changed = make(chan struct{})
+}
+
 // releaseLocked leaves r to finish its connections, if no lane has it.
 func (l *liveClient) releaseLocked(r *liveRun) {
 	if r == nil || slices.Contains(l.old, r) {
@@ -751,6 +777,18 @@ func (l *liveClient) ActiveName() string { return l.run().name }
 func (l *liveClient) Start(context.Context) error {
 	return errors.New("yamabiko: liveClient starts its clients itself")
 }
+
+// TransportName is the default lane's transport: "udp", or "tcp" for the
+// TCP/TLS stream the transport = auto falls back to.
+func (l *liveClient) TransportName() string {
+	if r := l.run(); r != nil {
+		if _, ok := r.t.(*relay.StreamClient); ok {
+			return "tcp"
+		}
+	}
+	return "udp"
+}
+
 func (l *liveClient) Stats() relay.Stats     { return l.run().t.Stats() }
 func (l *liveClient) Hops() []link.HopStatus { return l.run().t.Hops() }
 func (l *liveClient) ServerCount() int       { return len(l.names) }

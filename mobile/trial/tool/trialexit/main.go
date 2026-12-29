@@ -3,7 +3,7 @@
 // Command trialexit is an exit for trying a client against: a tunnel server
 // that takes streams, with no adapter and no privileges, a page behind it to
 // fetch, and an echo of the UDP packets a client's adapter sends it. CI runs
-// it beside the iOS simulator and under a client on macOS and on Windows; it serves as well
+// it beside the iOS simulator and under a client on macOS; it serves as well
 // for a first try on a desk, with a phone on the same network.
 //
 //	trialexit -listen :15300 -password 'only for this test'
@@ -33,7 +33,6 @@ func main() {
 	listen := flag.String("listen", "127.0.0.1:15300", "UDP address the exit listens on")
 	password := flag.String("password", "", "the tunnel's password (or TSUBASA_PASSWORD)")
 	pageSize := flag.Int("page", 256<<10, "bytes of the page served behind the exit")
-	any := flag.Bool("any", false, "whatever address a stream asks for is the page's: for a client on this machine, whose connection to any other the exit would send into the client's own adapter")
 	flag.Parse()
 	if *password == "" {
 		*password = os.Getenv("TSUBASA_PASSWORD")
@@ -74,14 +73,9 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	fmt.Printf("exit %s\npage http://%s/ (%d bytes)\n", conn.LocalAddr(), site.Addr(), len(page))
-	cfg := relay.Config{PSK: crypto.DerivePSK(*password), Win: sizing.Window{}, MaxWire: 1452, Policy: sizing.Auto, Streams: true}
-	if *any {
-		cfg.Dial = func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "tcp", site.Addr().String())
-		}
-	}
-	srv := relay.NewServer(conn, sink.LocalAddr().(*net.UDPAddr), cfg)
+	srv := relay.NewServer(conn, sink.LocalAddr().(*net.UDPAddr), relay.Config{
+		PSK: crypto.DerivePSK(*password), Win: sizing.Window{}, MaxWire: 1452, Policy: sizing.Auto, Streams: true,
+	})
 	if err := srv.Run(ctx); err != nil && ctx.Err() == nil {
 		log.Fatalf("trialexit: %v", err)
 	}

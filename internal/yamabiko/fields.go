@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/AFK-in-RL/tsubasa/conf"
-	"github.com/AFK-in-RL/tsubasa/subscribe"
 	"github.com/AFK-in-RL/yamabiko/internal/countries"
+	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
 // fieldDefaults is what the program takes for the keys a config may leave
@@ -57,6 +57,7 @@ type cfgFields struct {
 	Transport   string         `json:"transport"`
 	TCPSNI      string         `json:"tcp_sni"`
 	TCPInsecure bool           `json:"tcp_insecure"`
+	Mode        string         `json:"mode"` // adapter or proxy; empty: a proxy where socks_listen is set
 	SocksListen string         `json:"socks_listen"`
 	Window      string         `json:"window"`
 	Policy      string         `json:"policy"`
@@ -129,6 +130,8 @@ type cfgFields struct {
 	// [gateway]: absent stays absent.
 	GatewayEnabled *bool    `json:"gateway_enabled,omitempty"`
 	GatewayLAN     []string `json:"gateway_lan,omitempty"`
+	// [traffic]: lookup on/off; absent stays absent (the default is on).
+	TrafficLookup *bool `json:"traffic_lookup,omitempty"`
 	// The subscription the nodes were last fetched from: its address, when
 	// (RFC 3339, UTC), and the nodes it gave then. Those are what the next
 	// update replaces; nodes added by hand are not among them and stay.
@@ -179,6 +182,7 @@ func fieldsFromDoc(d *conf.Doc) cfgFields {
 		Transport:      d.Str("transport", "udp"),
 		TCPSNI:         d.Str("tcp-sni", ""),
 		TCPInsecure:    d.Bool("tcp-insecure", false),
+		Mode:           d.Str("mode", ""),
 		SocksListen:    d.Str("socks-listen", ""),
 		Window:         d.Str("window", "auto"),
 		Policy:         d.Str("policy", "auto"),
@@ -230,6 +234,7 @@ func fieldsFromDoc(d *conf.Doc) cfgFields {
 		SocksNoKey:     strsField(d, "socks.no-key"),
 		GatewayEnabled: boolField(d, "gateway.enabled"),
 		GatewayLAN:     strsField(d, "gateway.lan"),
+		TrafficLookup:  boolField(d, "traffic.lookup"),
 		SubURL:         d.Str("subscription.url", ""),
 		SubUpdated:     d.Str("subscription.updated", ""),
 		SubNodes:       d.Strs("subscription.nodes"),
@@ -381,7 +386,10 @@ func composeTOML(f cfgFields, password string) string {
 	if name := strings.TrimSpace(f.LookName); name != "" { // kept though the look is off, as a form keeps what was typed
 		fmt.Fprintf(&b, "look-name = %s\n", q(name))
 	}
-	if f.SocksListen != "" {
+	if f.Mode != "" {
+		fmt.Fprintf(&b, "mode = %s\n", q(f.Mode))
+	}
+	if f.SocksListen != "" { // kept though yamabiko is an adapter
 		fmt.Fprintf(&b, "socks-listen = %s\n", q(f.SocksListen))
 	}
 	if f.DNS != nil { // absent stays absent: the defaults apply; empty is written, and turns it off
@@ -504,6 +512,9 @@ func composeTOML(f cfgFields, password string) string {
 		if f.GatewayLAN != nil {
 			fmt.Fprintf(&b, "lan = %s\n", arr(f.GatewayLAN))
 		}
+	}
+	if f.TrafficLookup != nil {
+		fmt.Fprintf(&b, "\n[traffic]\nlookup = %v\n", *f.TrafficLookup)
 	}
 	if len(f.Lanes) > 0 {
 		b.WriteString("\n[lanes]\n")

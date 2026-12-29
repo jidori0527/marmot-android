@@ -62,6 +62,7 @@ Map<String, dynamic> fields() => {
       'tun': 'yamabiko0',
       'tun_mtu': 1380,
       'mtu': 1452,
+      'mode': '',
       'socks_listen': '',
       'dns': ['1.1.1.1', '8.8.8.8'],
       'fec_enabled': true,
@@ -636,14 +637,27 @@ void main() {
     expect(fieldOf('tun_addr'), findsNothing);
     expect(tester.widget<TextFormField>(fieldOf('socks_listen')).initialValue,
         '127.0.0.1:1080');
-    await tester.enterText(fieldOf('socks_listen'), '0.0.0.0:1080');
+    await tester.enterText(fieldOf('socks_listen'), '0.0.0.0:7890');
     var sent = (await f.save(tester))!;
-    expect(sent['socks_listen'], '0.0.0.0:1080');
-    await tester.tap(
-        find.descendant(of: setting('mode'), matching: find.text('Adapter')));
-    await tester.pumpAndSettle();
+    expect((sent['mode'], sent['socks_listen']), ('proxy', '0.0.0.0:7890'));
+    // What is set for the one is there still after a turn as the other, saved
+    // and read again.
+    Future<void> turn(String mode) async {
+      f.given = sent;
+      await tester.tap(find.text('Reload'));
+      await tester.pumpAndSettle();
+      await tester
+          .tap(find.descendant(of: setting('mode'), matching: find.text(mode)));
+      await tester.pumpAndSettle();
+    }
+
+    await turn('Adapter');
+    expect(fieldOf('tun_addr'), findsOneWidget);
     sent = (await f.save(tester))!;
-    expect(sent['socks_listen'], '');
+    expect((sent['mode'], sent['socks_listen']), ('adapter', '0.0.0.0:7890'));
+    await turn('Proxy');
+    expect(tester.widget<TextFormField>(fieldOf('socks_listen')).initialValue,
+        '0.0.0.0:7890');
   });
 
   testWidgets(
@@ -751,7 +765,7 @@ void main() {
     expect((await f.save(tester))!['active'], 'tokyo');
 
     // As a proxy: said where the mode is chosen and where the servers are,
-    // and the gateway, which is the adapter's, is turned off.
+    // and the gateway, which is the adapter's, waits for it.
     f.given = fields()..['gateway_enabled'] = true;
     await tester.tap(find.text('Reload'));
     await tester.pumpAndSettle();
@@ -765,7 +779,8 @@ void main() {
     expect(find.textContaining('As a proxy yamabiko does not go by servers'),
         findsOneWidget);
     sent = (await f.save(tester))!;
-    expect(sent['gateway_enabled'], isFalse);
+    expect(sent['mode'], 'proxy');
+    expect(sent['gateway_enabled'], isTrue);
     expect(sent['socks_listen'], '127.0.0.1:1080');
   });
 

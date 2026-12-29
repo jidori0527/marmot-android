@@ -19,7 +19,7 @@ import (
 	"github.com/AFK-in-RL/tsubasa/netcfg"
 	"github.com/AFK-in-RL/tsubasa/relay"
 	"github.com/AFK-in-RL/tsubasa/streamconn"
-	"github.com/AFK-in-RL/tsubasa/subscribe"
+	"github.com/AFK-in-RL/yamabiko/internal/subscribe"
 )
 
 // movingParts is what a move needs of the run that started.

@@ -44,6 +44,9 @@ processor. It works with a server of any 310; for the speed, update both ends.
   going on**, and opens a socket to a server in half a millisecond, not 70.
 - **The iOS package can be installed with TrollStore as it is**, and has run on
   a phone, one and for a short while. (By wwalt1a, pull request 1.)
+- **The proxy's address stays through a turn as an adapter**, and the gateway's
+  switch through one as a proxy: a new key, `mode`, says which of the two
+  yamabiko is. (Reported by flage256, issue 2.)
 - **The log can be kept in a file** (`-log FILE`); the panel shows its last
   lines when yamabiko is gone.
 - **The check of the nodes is right about nodes behind relays** (`via=`).

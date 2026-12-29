@@ -9,7 +9,7 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>To reach an exit on the local network, when the configuration names one there.</string>
 	<key>CFBundleDisplayName</key>
-	<string>Yamabiko Trial</string>
+	<string>Marmot Trial</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>

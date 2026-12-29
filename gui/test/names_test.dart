@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -97,6 +99,11 @@ class Fake {
         onSaved: () => restarts++,
       )));
 }
+
+// What goes with a letter to make a shortcut (editing.dart).
+final commandKey = Platform.isMacOS
+    ? LogicalKeyboardKey.metaLeft
+    : LogicalKeyboardKey.controlLeft;
 
 void main() {
   test('rules about names are read in the words lists use, and merged back',
@@ -254,9 +261,9 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 50));
     // Ctrl+F goes to it.
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyDownEvent(commandKey);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyUpEvent(commandKey);
     await tester.pump();
     final field = find.byKey(const ValueKey('try-name'));
     expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);

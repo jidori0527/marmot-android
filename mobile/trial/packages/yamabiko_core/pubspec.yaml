@@ -17,5 +17,8 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
+      android:
+        package: dev.yamabiko.core
+        pluginClass: YamabikoCorePlugin
       ios:
         pluginClass: YamabikoCorePlugin

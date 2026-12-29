@@ -71,6 +71,7 @@ jobs:
           flutter pub get
       - name: the trial application on a simulator, against an exit on this machine
         working-directory: mobile/trial
+        timeout-minutes: 20 # it has hung there, and the packages are made after it
         run: |
           # The application as installed, core and all: it starts the core,
           # fetches a page through the tunnel and stops. A simulator shares

@@ -1422,7 +1422,12 @@ class _SettingsViewState extends State<SettingsView> with Editing {
         ]),
       ];
 
-  bool get _proxyMode => '${_f['socks_listen'] ?? ''}'.trim().isNotEmpty;
+  /// What mode says; without it, a proxy where an address is set for one.
+  bool get _proxyMode => switch (_f['mode']) {
+        'proxy' => true,
+        'adapter' => false,
+        _ => '${_f['socks_listen'] ?? ''}'.trim().isNotEmpty,
+      };
 
   List<Widget> _mode() => [
         Group(title: tr('How this machine uses the tunnel'), children: [
@@ -1444,11 +1449,11 @@ class _SettingsViewState extends State<SettingsView> with Editing {
                 ],
                 selected: {_proxyMode},
                 onSelectionChanged: (s) => setState(() {
-                  _loads++; // the address field shows what is set here
-                  _f['socks_listen'] = s.first ? '127.0.0.1:1080' : '';
-                  // The gateway is the adapter's: a proxy has none.
-                  if (s.first && _f['gateway_enabled'] == true) {
-                    _f['gateway_enabled'] = false;
+                  // What is set for either waits while it is the other.
+                  _f['mode'] = s.first ? 'proxy' : 'adapter';
+                  if (s.first && '${_f['socks_listen'] ?? ''}'.trim().isEmpty) {
+                    _loads++; // the address field shows what is set here
+                    _f['socks_listen'] = '127.0.0.1:1080';
                   }
                 }),
               ),

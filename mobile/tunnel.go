@@ -5,6 +5,7 @@ package mobile
 import (
 	"context"
 	"encoding/base64"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"runtime/debug"
@@ -157,6 +158,44 @@ func InputPacket(packet []byte) {
 	if in == nil {
 		return
 	}
+	handOver(in, packet)
+}
+
+// InputPackets takes a batch of IP packets the system read from the adapter:
+// each packet with its length in front, as two bytes, big-endian, in the
+// order the system read them. It is InputPacket for each packet of the batch,
+// through the binding once: a reader that has more than one packet waiting
+// has no reason to call for each.
+//
+// A batch that ends in the middle of a packet is taken as far as it goes.
+// With no tunnel running, or one that is not keeping up, the packets are
+// dropped.
+func InputPackets(batch []byte) {
+	if len(batch) < 2 {
+		return
+	}
+	tunnel.Lock()
+	in := tunnel.in
+	tunnel.Unlock()
+	if in == nil {
+		return
+	}
+	for len(batch) >= 2 {
+		n := int(binary.BigEndian.Uint16(batch[:2]))
+		batch = batch[2:]
+		if n > len(batch) {
+			return
+		}
+		if n > 0 {
+			handOver(in, batch[:n])
+		}
+		batch = batch[n:]
+	}
+}
+
+// handOver gives the tunnel a copy of packet, and drops it if the tunnel is
+// not keeping up.
+func handOver(in chan []byte, packet []byte) {
 	select {
 	case in <- append([]byte(nil), packet...): // the caller's bytes are its own again after the call
 	default:
@@ -189,6 +228,16 @@ func TunnelLastError() string {
 	tunnel.Lock()
 	defer tunnel.Unlock()
 	return tunnel.lastErr
+}
+
+// ClearTunnelError forgets why the last tunnel ended. The service's wait for a
+// new start to come up reads TunnelLastError: without this it would read the
+// previous attempt's error before the service has even entered StartTunnel,
+// take it for this attempt's, and stop the tunnel that is still coming up.
+func ClearTunnelError() {
+	tunnel.Lock()
+	tunnel.lastErr = ""
+	tunnel.Unlock()
 }
 
 // TunnelControl asks the running tunnel about itself, or tells it to change,

@@ -383,6 +383,7 @@ const fieldsJson = <String, dynamic>{
   'tun': 'yamabiko0',
   'tun_mtu': 1380,
   'mtu': 1452,
+  'mode': '',
   'socks_listen': '',
   'dns': ['1.1.1.1', '8.8.8.8'],
   'fec_enabled': true,
@@ -1521,6 +1522,14 @@ void startingTheCore() {
         isTrue);
     expect(CoreLauncher.needsRights('# socks-listen = "127.0.0.1:1080"\n'),
         isTrue);
+    expect(
+        CoreLauncher.needsRights(
+            'mode = "adapter"\nsocks-listen = "127.0.0.1:1080"\n'),
+        isTrue);
+    expect(
+        CoreLauncher.needsRights(
+            'socks-listen = "127.0.0.1:1080"\nmode = "proxy"\n'),
+        isFalse);
     // Only the top-level key counts: one inside a table is another setting.
     expect(
         CoreLauncher.needsRights('[other]\nsocks-listen = "127.0.0.1:1080"\n'),
