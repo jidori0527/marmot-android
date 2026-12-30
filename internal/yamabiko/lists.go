@@ -22,8 +22,11 @@ import (
 )
 
 const (
-	listsEvery  = 24 * time.Hour // how old a list's copy may grow, where route.refresh does not say
-	listsLook   = time.Hour      // how often the copies are looked at, at the least
+	listsEvery = 24 * time.Hour // how old a list's copy may grow, where route.refresh does not say
+	listsLook  = time.Hour      // how often the copies are looked at, at the least
+	// listsRetry is the wait after a first fetch that failed. The system may take a moment to ask
+	// the resolvers that it was just given (Windows), and the rules have none of the names meanwhile.
+	listsRetry  = 2 * time.Second
 	maxListBody = 32 << 20
 )
 
@@ -153,7 +156,7 @@ func keepLists(ctx context.Context, k listKeeper) {
 	}
 	k.client.Timeout = 5 * time.Minute
 	k.said = map[string]string{}
-	retry := time.Minute
+	retry := listsRetry
 	for {
 		every, failed := k.look(ctx)
 		var wait time.Duration
@@ -170,14 +173,14 @@ func keepLists(ctx context.Context, k listKeeper) {
 // listsPause is how long the keeper waits before it looks again -- the age a
 // copy may grow, within a minute and listsLook, and after a fetch that failed
 // no longer than retry -- and the retry after the next failure: twice this
-// one's, a minute again once a look has gone well.
+// one's, listsRetry again once a look has gone well.
 func listsPause(every time.Duration, failed bool, retry time.Duration) (wait, next time.Duration) {
 	wait = listsLook
 	if every > 0 {
 		wait = max(time.Minute, min(wait, every))
 	}
 	if !failed {
-		return wait, time.Minute
+		return wait, listsRetry
 	}
 	return min(wait, retry), min(2*retry, listsLook)
 }

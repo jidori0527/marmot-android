@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 //
 // What is asked is put to whoever is at this computer while the window is not
-// in front: Windows shows a notification with the two answers on it, and a
-// Mac's Dock has the icon jump. There is one at a time, and the arbiter goes by
-// age: the oldest question that was not seen yet has it.
+// in front: Windows and the desktops of Linux show a notification with the two
+// answers on it, and a Mac's Dock has the icon jump. There is one at a time, and
+// the arbiter goes by age: the oldest question that was not seen yet has it.
 
 import 'dart:convert';
 
@@ -13,7 +13,8 @@ import 'asks.dart';
 import 'l10n.dart';
 
 class Caller {
-  /// The runner's side (windows/runner/notice.cpp, macos/Runner).
+  /// The runner's side (windows/runner/notice.cpp, linux/runner/notice.cc,
+  /// macos/Runner).
   static const channel = MethodChannel('yamabiko/notice');
 
   final Asks asks;
@@ -66,14 +67,29 @@ class Caller {
 
   void _show(Question? q) {
     if (q == null && _called == null) return;
-    _called = q;
-    (q == null
-            ? channel.invokeMethod('hide')
-            : channel.invokeMethod('show',
-                [toast(q, ++_calls, _n - 1, quiet: _answers), 'later $_calls']))
-        .ignore();
+    if ((_called = q) == null) {
+      channel.invokeMethod('hide').ignore();
+    } else {
+      final call = ++_calls;
+      final (title, under) = _words(q!, _n - 1);
+      channel
+          .invokeMethod(
+              'show',
+              onLinux
+                  ? [title, under, tr('Allow'), tr('Block'), _answers, call]
+                  : [toast(q, call, _n - 1, quiet: _answers), 'later $call'])
+          .ignore();
+    }
     _answers = false;
   }
+
+  static (String, String) _words(Question q, int more) => (
+        '${q.program} → ${q.to}',
+        [
+          if (q.from.isNotEmpty) q.from,
+          if (more > 0) tr('{n} more', {'n': more})
+        ].join(' · ')
+      );
 
   /// What was pressed: an answer, the notification itself, or that it is to go;
   /// and of which call that is.
@@ -100,13 +116,10 @@ class Caller {
   /// The notification, as Windows takes it. It stays until something is said.
   static String toast(Question q, int call, int more, {bool quiet = false}) {
     final x = const HtmlEscape(HtmlEscapeMode.attribute).convert;
-    final under = [
-      if (q.from.isNotEmpty) q.from,
-      if (more > 0) tr('{n} more', {'n': more})
-    ].join(' · ');
+    final (title, under) = _words(q, more);
     return '<toast scenario="reminder" launch="open $call">'
         '<visual><binding template="ToastGeneric">'
-        '<text>${x('${q.program} → ${q.to}')}</text>'
+        '<text>${x(title)}</text>'
         '${under.isEmpty ? '' : '<text>${x(under)}</text>'}'
         '</binding></visual><actions>'
         '<action content="${x(tr('Allow'))}" arguments="yes $call"/>'

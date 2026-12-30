@@ -1,22 +1,22 @@
 {
-  "version": "2.9.29",
-  "notes": "上游 yamabiko 313.70 / tsubasa v1.313.70：1-RTT 后量子握手（分片传输）、流式 FEC、短包头、look 站点名、fake-TCP 传输（自动/UDP/fake-TCP），流量账本与测速经新核心重接。",
-  "publishedAt": "2026-12-29T14:16:22Z",
+  "version": "2.9.30",
+  "notes": "上游 yamabiko 313.90 / tsubasa v1.313.90：抗短连接封锁（连接只放行 25 个包的网络会断一条换一条、会话不断，look-name 可填多个）、ConfusedTCP（CVE-2026-157840）防护、陌生人 Hello 内存 500MB→13MB、家里设备名直连、纯 IPv6 可启动、无 AVX-512 的 x86 提速、闲置连接 CPU 降 19-32%，并修 7 项；与 310/312/313 互通。",
+  "publishedAt": "2026-12-30T10:33:10Z",
   "apks": {
     "arm64-v8a": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.29.apk",
-      "size": 38557091,
-      "sha256": "6304d7040b6da205947d24fb27477d77bc623778edf1bb9545bbda9bb9f7ef7b"
+      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.30.apk",
+      "size": 38718371,
+      "sha256": "3647251b5b31ae33573194afa14119be521702bb0d838e40f7f97c7e53489d79"
     },
     "armeabi-v7a": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.29.apk",
-      "size": 35862733,
-      "sha256": "a0f4d5f530df1c0401e3a6b72bc4a18f388832e4e99b4ce8d42bf16285af97de"
+      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.30.apk",
+      "size": 36017341,
+      "sha256": "b409398726b7ab2c3e2faac501d8e852d79e8727eb46123de68bb5ff09269423"
     },
     "x86_64": {
-      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.29.apk",
-      "size": 41422068,
-      "sha256": "20314105cb585023b0fd94474b3910e81aff312fd4103f034e61988e0680f5d4"
+      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.30.apk",
+      "size": 41617364,
+      "sha256": "23c40a59ae53affbaa043a617c97440891a3cfb64148b3a25877a6237a80943a"
     }
   }
 }

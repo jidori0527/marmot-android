@@ -224,6 +224,7 @@ type deskParts struct {
 	byName    func(from netip.Addr, lane string, resolver netip.Addr) bool // names.Options.ByName; nil: nothing is answered at once
 	ask       func(pkt []byte)
 	hosts     names.HostRouter
+	near      func(name string) names.Resolver // names.Options.Near
 	logf      func(string, ...any)
 	// Where the two resolvers' sockets are opened: domestic ones outside the
 	// tunnel whatever the routes say; probes, if nil, as the system routes them
@@ -317,6 +318,7 @@ func deskOptions(p deskParts) (names.Options, error) {
 		Routes:     p.hosts,
 		Hosts:      insideNamed,
 		HostsAt:    func(a netip.Addr) bool { return insideAsked(a) && !skip[a] }, // a resolver may be there as well
+		Near:       p.near,
 		ServeStale: p.cfg.ServeStale,
 		ByName:     p.byName,
 		Ask:        p.ask,

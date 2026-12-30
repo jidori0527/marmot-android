@@ -93,6 +93,9 @@ String reason(String verdict, String by) {
         ? tr('served domestically, as the rest of its site')
         : tr('served from abroad, as the rest of its site');
   }
+  if (by == "a name of this network's own") {
+    return tr("a name of this network's own");
+  }
   if (by.isEmpty) return tr('no rule covers it');
   final (rule, entry) = ruleParts(by);
   if (rule == null) return tr('rule {rule}', {'rule': by});

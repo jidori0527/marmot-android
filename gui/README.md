@@ -61,12 +61,13 @@ The pictures here are of made-up data.
 
 - Flutter SDK 3.47 or later; the panel is written and tested with 3.50.3,
   and takes Material from its own package, `material_ui`. Desktop toolchain:
-  on Windows, Visual Studio with the "Desktop development with C++" workload.
+  on Windows, Visual Studio with the "Desktop development with C++" workload; on
+  Linux, clang, cmake, ninja, pkg-config and the headers of GTK 3.
 - `flutter doctor` should be green for your target (windows/macos/linux).
 
 ## Build & run
 
-The Windows and macOS runners are checked in. Build or run one directly:
+The Windows, macOS and Linux runners are checked in. Build or run one directly:
 
 ```sh
 cd gui
@@ -115,7 +116,7 @@ The panel and yamabiko are two programs: yamabiko owns the adapter and the
 routes and needs administrator rights for them; the panel only talks to it.
 Installed side by side they act as one. Put `yamabiko` (`yamabiko.exe`, with
 `wintun.dll`, on Windows) in the folder the panel's executable is in. With no
-configuration there, the panel asks for a server's link, or the address of a
+configuration there (on Linux: in `~/.config/yamabiko`), the panel asks for a server's link, or the address of a
 subscription, and the country whose networks stay off the tunnel, and has
 yamabiko write one (`yamabiko -init`, which reads the link on its standard
 input).
@@ -131,16 +132,18 @@ when it creates an adapter. Until then the servers and the settings can be
 viewed and not changed: the yamabiko beside the panel reads them for it
 (`yamabiko -fields`).
 
-On Windows and on a Mac it can start with the system: **Start with Windows** or
-**Start with macOS**, beside the start button and in the menu of the pill at the
+It can start with the system: **Start with Windows** (**macOS**, **Linux**),
+beside the start button and in the menu of the pill at the
 top right, makes yamabiko a service, which asks for an administrator's rights
-once and not again. (On a Mac it is one from the first start in any case; see
-below.) It has a configuration of its own from then, in
-`C:\ProgramData\yamabiko` or `/Library/Application Support/yamabiko`, which the
+once and not again. (On a Mac, and on a Linux that systemd runs, it is one from
+the first start in any case; see below.) It has a configuration of its own from then, in
+`C:\ProgramData\yamabiko`, `/Library/Application Support/yamabiko` or
+`/var/lib/yamabiko`, which the
 panel changes as before. A newer yamabiko beside the panel is offered to it,
 and the same menu takes it out of the services again. What goes where is in
-[deploy/yamabiko-windows.md](../deploy/yamabiko-windows.md) and
-[deploy/yamabiko-macos.md](../deploy/yamabiko-macos.md).
+[deploy/yamabiko-windows.md](../deploy/yamabiko-windows.md),
+[deploy/yamabiko-macos.md](../deploy/yamabiko-macos.md) and
+[deploy/yamabiko-linux.md](../deploy/yamabiko-linux.md).
 
 Closing the panel leaves the tunnel up. To stop yamabiko, or to start it
 again, open the menu on the **In service** pill at the top right; yamabiko
@@ -201,9 +204,9 @@ without its speed.
 Where a rule asks first, what waits for an answer is above whatever page is
 shown: which program, where to, and how many of its connections wait. **Allow**
 and **Block** hold from then on, and the cross puts a question off. While the
-window is not in front, or is in the tray, Windows shows the oldest as a
+window is not in front, or is in the tray, Windows and the desktops of Linux show the oldest as a
 notification with both answers on it (for which the panel writes its name and
-picture under `HKCU\Software\Classes\AppUserModelId`), and the tray's icon has a
+picture under `HKCU\Software\Classes\AppUserModelId` on Windows), and the tray's icon has a
 dot. What was said is on the Connections page, under **Asked**, to be changed or
 taken back.
 
@@ -257,6 +260,34 @@ sh tools/macos/panel.sh OUT VERSION   # OUT/Yamabiko.app, OUT/yamabiko-VERSION-m
 It is built on GitHub's Macs, where its tests run, and where its window, the service
 and an update have been tried.
 
+## On Linux
+
+Unpack the archive that ends in `-panel` where it is to stay, in your home folder say,
+and open `yamabiko_gui`. It puts itself among your applications
+(`~/.local/share/applications/io.github.afk-in-rl.yamabiko.desktop`), and is out of them
+once the folder is gone. It needs GTK 3 and glibc 2.34 or later, as Ubuntu 22.04,
+Debian 12 and RHEL 9 have.
+
+The first **Start service** makes yamabiko a service of systemd, and the desktop asks for
+an administrator's password (by `pkexec`, and so by the polkit agent that the desktop has):
+then, and when the panel brings a newer yamabiko to it, but not at any other start. The
+service has its configuration and its log in `/var/lib/yamabiko`. Where no systemd runs,
+`pkexec` asks at every start. To begin with a configuration of your own in place of a link,
+put it at `~/.config/yamabiko/yamabiko.toml` before the first start.
+
+Closed, the panel goes on in the tray. A desktop may have none, as GNOME without the
+extension AppIndicator: the panel ends there, unless a rule asks first, and in either case
+its icon among the applications has it back. The tunnel stays up.
+
+To build it, on a Linux of the same processor:
+
+```sh
+sh tools/linux/panel.sh OUT VERSION   # OUT/yamabiko-VERSION-linux-ARCH-panel.tar.gz
+```
+
+The icon in the tray is the panel's own work (`tray_linux/`), in place of the plugin's, which
+needs libraries that many systems do not have.
+
 ## Verification
 
 Build the panel for a release from clean (`flutter clean`, then `flutter
@@ -272,5 +303,6 @@ yamabiko by hand: no test gets past the prompt for an administrator's rights. Th
 API contract is defined by `internal/yamabiko/control.go`.
 
 The Windows runner is built and used. The macOS one is built and tried on
-GitHub's Macs (see "On a Mac"). There is no Linux runner; its packaging and tray
-need their own validation.
+GitHub's Macs (see "On a Mac"). The Linux one has been gone through on GNOME 48
+(Debian 13), on X11 and on Wayland, with a played pointer, and its window, its tray and
+its notifications on KDE Plasma 6.3 too.

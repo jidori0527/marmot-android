@@ -126,20 +126,19 @@ Not checked by anyone:
 - on a device, what has changed since 313.43; and the excluded routes being
   taken;
 - memory above all. The system ends an extension the moment it passes 50 MB, and
-  leaves no report of it: the VPN has turned itself off. The core asks the system what
-  is left, at its start and each time garbage was collected, and keeps within that less
-  5 MB; the exit may send ahead of what the applications have read by as much as there
-  is room for, a third of all that at the most (`conn-window` sets it). Played on Linux
-  with 43 MB to have, seven being the system's own part, the core comes to 40 at the
-  most: with sixteen downloads at a time (313.43 came to 44), sixteen uploads (84),
-  downloads whose application is put aside (50), and eight of each with two hundred
-  connections when the network becomes another (154). Should memory be full all the same, a new
-  connection is not heard (the program asks again in a second), uploads wait, and what
-  comes ahead of a gap is as lost. It took that when the network became another every
-  1.6 seconds, with all of it opened anew each time: it came to 43 then, where it had
-  passed 70. A run that did not come to its end is told
-  of in the log of the next: the least memory it had left, and the error if it was one of
-  the core's.
+  leaves no report of it: the VPN has turned itself off. 313.70 was ended on a phone
+  still. The core asks the system what is left each time garbage was collected, keeps
+  within that less 5 MB, and asks again before it takes more: between two collections all
+  that the phone has open may begin anew. The exit may send ahead of what the applications
+  have read by as much as there is room for, a third of all that at the most (`conn-window`
+  sets it). With less than 7 MB left a new connection is not heard (the program asks again
+  in a second), uploads wait, and what comes ahead of a gap is as lost. Played on Linux with
+  a phone's pages of 16 kB and 45 MB to have, eight downloads at a time come to 37 MB
+  (313.70: 42). With the network another every 1.4 seconds and two hundred connections
+  opened anew each time, it passed the 45 once in 108 changes, by 0.4 MB; 313.70 did in 6
+  of 72, by up to 4. A run that did not come to its end is told of in the log of the next:
+  the least memory it had left, how much it held by its own count, and the error if it was
+  one of the core's.
 
 ## Building
 

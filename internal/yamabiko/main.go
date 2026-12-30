@@ -32,7 +32,6 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"runtime/debug"
 	"slices"
 	"strings"
 	"syscall"
@@ -68,7 +67,7 @@ var knownKeys = map[string]bool{
 	"apps.enabled": true, "apps.smart-dns": true,
 	"apps.direct": true, "apps.smart": true, "apps.proxy": true,
 	"transport": true, "tcp-sni": true, "tcp-insecure": true, // the last two of the TCP channel that is gone: passed over
-	"mode": true, "let-in": true, "socks-listen": true, "reorder": true, "reorder-hold": true, "reorder-depth": true, "paths": true,
+	"mode": true, "let-in": true, "socks-listen": true, "reorder": true, "reorder-hold": true, "reorder-depth": true, "paths": true, "renew-flows": true,
 	"subscription.url": true, "subscription.updated": true, "subscription.nodes": true,
 	"names.enabled": true, "names.auto": true, "names.domestic": true, "names.probe": true, "names.subnet": true,
 	"names.remember": true, "names.serve-stale": true, "names.at-once": true,
@@ -93,28 +92,11 @@ type prepared struct {
 	active          string // the exit to begin with, by name; "": none
 }
 
-// sendBufferFor is how many bytes a stream may hold unsent in a process whose
-// runtime was told to keep within limit bytes of memory (math.MaxInt64: it
-// was told nothing). A phone's VPN service is told, because the system stops
-// one that holds too much, and GOMEMLIMIT tells any run. An upload is written
-// faster than the path carries, so each stream that uploads holds as much
-// as it may: 8 MB by the stream layer's own setting, which 0 leaves in place.
-// Here it is a thirty-second of the limit, so that eight uploads at once
-// hold a quarter of it between them, and never less than the 64 kB the
-// stream layer is tested with. The rate does not pay for it: over a
-// simulated path of 100 Mbit/s and 160 ms, 96 MB went in 9.2 s with 64 kB,
-// with 1.1 MB and with 8 MB alike.
-func sendBufferFor(limit int64) int {
-	const own = 8 << 20
-	if limit/32 >= own {
-		return 0
-	}
-	return int(max(limit/32, 64<<10))
-}
-
 // connWindowFor is how far ahead of what is read, which is their credit
 // return, the streams of a stream connection may be sent, all together, in a
-// process told to keep within limit bytes (see sendBufferFor): a third of the
+// process whose runtime was told to keep within limit bytes of memory (a phone's VPN service
+// is, because the system stops one that holds too much, and GOMEMLIMIT tells any run;
+// math.MaxInt64: it was told nothing): a third of the
 // limit, where that is less than the stream layer's own 32 MB (0 leaves it), and never less than
 // the least a configuration may set. Downloads run ahead of their readers
 // by up to that much, half of it each at the most, or three quarters where
@@ -225,6 +207,7 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 		ReorderHold: doc.Dur("reorder-hold", 0), ReorderDepth: doc.Int("reorder-depth", 0),
 		Paths:     doc.Int("paths", 1),
 		Hop:       hop,
+		NoRenew:   !doc.Bool("renew-flows", true),
 		Rests:     doc.Bool("streams.tcp", true), // no TCP goes as packets, and nobody asks for a UDP flow of ours
 		BlockIPv6: blockIPv6(doc),
 		Transport: relayTransportForYamabiko(tp),
@@ -232,15 +215,11 @@ func prepare(doc *conf.Doc, verbose bool) (*prepared, error) {
 		News: &sessionNews, Hellos: &hellos, Sites: &sites,
 	}
 	cfg.Measure = cfg.CC || cfg.Autotune > 0 || cfg.Report > 0
-	// A process told how much memory to keep within holds less of what its
-	// streams have not sent: see sendBufferFor.
-	cfg.StreamSendBuffer = sendBufferFor(debug.SetMemoryLimit(-1))
-	cfg.StreamSendTotal = cfg.StreamSendBuffer
 	if memory.Short() {
 		cfg.StreamRoom = memory.Room
 	}
 	if cfg.ConnWindow = connWindow; connWindow == 0 {
-		cfg.ConnWindow = connWindowFor(debug.SetMemoryLimit(-1))
+		cfg.ConnWindow = connWindowFor(memory.Limit())
 	}
 	cfg.Calib.DiscoverMTU = doc.Bool("pmtu", true)
 	if verbose || doc.Bool("verbose", false) {
@@ -397,6 +376,7 @@ func Main() {
 		return
 	}
 	if *checkOnly {
+		deriveKey = func(string) []byte { return relay.NoClients() } // any password has one, and what runs may have the processor busy
 		doc, err := conf.ParseFile(path)
 		if err == nil {
 			_, err = prepare(doc, false)
@@ -568,6 +548,7 @@ func run(path string, verbose bool) {
 	var waitDesk = func() {}
 	var cache *namesCache
 	var hosts *netcfg.HostRoutes
+	var near func(name string) names.Resolver
 	deskOf := func(d *conf.Doc, rules *names.Rules) (p deskParts, err error) {
 		nc, err := parseNamesConfig(d)
 		if err != nil {
@@ -576,8 +557,12 @@ func run(path string, verbose bool) {
 		if nc.SystemDomestic {
 			nc.Domestic = systemDomestic(physIdx, physName)
 		}
+		if to := dnsOrNone(d); len(to) > 0 && !slices.ContainsFunc(to, netip.Addr.IsPrivate) { // that of another network knows the names of that
+			p.near = near
+		}
 		return deskParts{
-			cfg: nc, rules: rules, direct: outsideNets(d), home: homeNets(d), refuse6: blockIPv6(d), carry6: carryIPv6(d),
+			near: p.near,
+			cfg:  nc, rules: rules, direct: outsideNets(d), home: homeNets(d), refuse6: blockIPv6(d), carry6: carryIPv6(d),
 			skip: append(resolverAddrs(nc.Domestic, nc.Probe), dnsOrNone(d)...), server: servers.has,
 			physIndex: physIdx, physName: physName, out: routes.Out, domesticDial: outside.DialContext,
 			write: toDevice, hosts: hosts, logf: log.Printf,
@@ -590,6 +575,7 @@ func run(path string, verbose bool) {
 	}
 	if doc.Bool("names.enabled", true) {
 		hosts = routes.Hosts() // which a move to a new node shares
+		near = nearOf(domesticNow(plainResolvers(machineResolvers(physIdx, physName)), routes.Out), outside.DialContext)
 		p, err := deskOf(doc, rs.where)
 		if err == nil {
 			desk, err = newDesk(p)

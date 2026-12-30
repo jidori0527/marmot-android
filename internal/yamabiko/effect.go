@@ -53,7 +53,7 @@ var (
 	// of how a server is spoken with, and of which there are
 	spoken = []string{"transport", "look", "look_name", "obfs_enabled", "obfs_prefix", "paths", "hop", "mtu", "window", "policy",
 		"calibrate", "pmtu", "keepalive", "report", "autotune", "verbose", "fec_enabled", "fec_gen", "fec_min", "fec_target", "fec_harq",
-		"cc_enabled", "reorder", "reorder_hold", "reorder_depth", "max_rate", "streams_tcp"}
+		"cc_enabled", "reorder", "reorder_hold", "reorder_depth", "max_rate", "streams_tcp", "renew_flows"}
 	served = []string{"nodes", "exits", "password", "active"}
 
 	ofRules   = []string{"route_rules", "lanes", "route_refresh", "route_geosite"} // takeRules
@@ -82,7 +82,7 @@ const homeIn = "home_in"
 // unsaid are the defaults of those that the form leaves out where the file does.
 var unsaid = map[string]string{
 	"let_in": "false", "names_enabled": "true", "names_auto": "true", "names_remember": "true", "names_at_once": "true",
-	"streams_tcp": "true", "streams_udp": "false", "streams_http3": "false", "gateway_enabled": "false", "mesh_find": "true",
+	"renew_flows": "true", "streams_tcp": "true", "streams_udp": "false", "streams_http3": "false", "gateway_enabled": "false", "mesh_find": "true",
 }
 
 func formOf(d *conf.Doc) (form map[string]json.RawMessage) {

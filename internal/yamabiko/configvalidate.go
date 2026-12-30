@@ -89,7 +89,7 @@ func validateYamabikoDoc(d *conf.Doc) error {
 		}
 	}
 	for _, key := range []string{
-		"calibrate", "pmtu", "verbose", "reorder",
+		"calibrate", "pmtu", "verbose", "reorder", "renew-flows",
 		"fec.enabled", "fec.harq", "cc.enabled", "cc.compete", "obfs.enabled",
 		"route.china-direct", "apps.enabled", "names.enabled", "names.auto", "names.remember",
 		"streams.tcp", "streams.udp", "streams.http3", "let-in", "gateway.enabled", "traffic.lookup",
