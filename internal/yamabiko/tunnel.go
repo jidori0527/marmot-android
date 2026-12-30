@@ -28,6 +28,7 @@ import (
 	"github.com/AFK-in-RL/tsubasa/tun"
 	"github.com/AFK-in-RL/yamabiko/internal/approute"
 	"github.com/AFK-in-RL/yamabiko/internal/names"
+	"github.com/AFK-in-RL/yamabiko/internal/traffic"
 )
 
 // The adapter mode where the adapter is the system's: a phone's VPN service owns it, hands the
@@ -216,10 +217,14 @@ func prepareForSystem(doc *conf.Doc) (*prepared, error) {
 	if err != nil {
 		return nil, err
 	}
-	if pre.tp != yamabikoTransportUDP {
-		return nil, fmt.Errorf("transport = %q is not available where the adapter is the system's: udp", pre.tp)
+	// The Android client keeps the transports udp and fake-TCP (and the
+	// automatic switch between them): the adapter is the system's, but the
+	// wire is this program's own sockets either way.
+	switch pre.tp {
+	case yamabikoTransportUDP, yamabikoTransportFakeTCP, yamabikoTransportFakeTCPAuto:
+	default:
+		return nil, fmt.Errorf("transport = %q is not available where the adapter is the system's: udp, faketcp or faketcp-auto", pre.tp)
 	}
-	overUDP(pre.nodes)
 	if _, err := parseRouteSplit(doc.Str("route.split", "")); err != nil {
 		return nil, err
 	}
@@ -316,12 +321,28 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	view := newFlowsView(tunPrefix.Addr(), tun6.Addr())
 	view.match = &procmatch.Latest{Matcher: nobodys{}}
 
+	// The day's ledger: bytes by host and hour, tunnel or direct.
+	meter := traffic.New()
+	trafficPath := ""
+	if opt.StateDir != "" {
+		trafficPath = filepath.Join(opt.StateDir, "traffic.json")
+		_ = meter.Load(trafficPath) // missing or damaged: start the day empty
+	}
+	if ds, err := names.NewSet(direct); err == nil {
+		meter.SetChina(ds.Contains)
+	}
+	if doc.Bool("traffic.lookup", true) {
+		go trafficLookup(ctx, meter)
+	}
+
 	sys := newSystemDevice(dev, blockIPv6(doc), carryIPv6(doc))
+	sys.meter = meter
 	toApps := sys.toApps
 
 	// Direct connections end in a stack here and are opened again outside.
 	apps := &appsRouter{run: ctx} // no program is told from another here
-	apps.view, apps.outside = view, bookedDialer{outsideDialer, view, netstack.Source, apps.beside}
+	directDialer := &meterDialer{dialer: outsideDialer, m: meter, route: traffic.RouteDirect}
+	apps.view, apps.outside = view, bookedDialer{directDialer, view, netstack.Source, apps.beside}
 	outside, err := netstack.New(uint32(mtu), asksFirst{apps.outside, apps, approute.Direct}, toApps)
 	if err != nil {
 		return fmt.Errorf("direct engine: %v", err)
@@ -408,12 +429,13 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 			return fmt.Errorf("names: %v", err)
 		}
 		view.desk, apps.desk = desk, desk
+		desk.SetNameObserver(func(name string, addrs []netip.Addr) { meter.Learn(name, addrs) })
 		dr.listed = desk.NetOut
 		streams.stand = desk.Stand
 		streams.elsewhere = func(k flowKey) netstack.Dialer {
 			to := k.Dst.Addr()
 			if w, _ := apps.way(k); w.To == approute.Direct || desk.Outside(to) || dr.outside(to) {
-				return outsideDialer
+				return directDialer
 			}
 			return nil
 		}
@@ -435,7 +457,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	node.ofSystem(opt.StateDir, func(nets []netip.Prefix) { adapter.set(func() { adapter.nets = nets }) })
 	eff.has(node.goBy, ofMesh...)
 	sys.routers = append(sys.routers, node, linkOnly{tunPrefix})
-	streams.asked, apps.inside = apps.asksAbout, bookedDialer{streams, view, netstack.Source, streams.wayTo}
+	streams.asked, apps.inside = apps.asksAbout, bookedDialer{&meterDialer{dialer: streams, m: meter, route: traffic.RouteProxy}, view, netstack.Source, streams.wayTo}
 	streamEngine, err := netstack.New(uint32(mtu), asksFirst{apps.inside, apps, approute.Proxy}, toApps)
 	if err != nil {
 		return fmt.Errorf("stream engine: %v", err)
@@ -493,6 +515,7 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 	cache.from(live.exits)
 	streams.setOpener(live)
 	control := newControl(live, live.names(), "", apps, desk, stop)
+	control = withMeter(control, meter, streams.DialContext)
 	node.keeper = keeps(control)
 	node.start()
 	defer node.stop()
@@ -574,6 +597,23 @@ func RunTunnel(ctx context.Context, config []byte, dev relay.PacketIO, opt Tunne
 		log.Printf("yamabiko: the system's adapter: %s/%d mtu %d, %d networks to keep outside (route.split = %q), resolvers %v",
 			settings.Address, settings.Prefix, settings.MTU, len(direct), split, dnsOrNone(doc))
 	}
+	// The ledger is written every 30 seconds, and once at the end, so a
+	// restart on the same day picks the day up where it was.
+	if trafficPath != "" {
+		go func() {
+			t := time.NewTicker(30 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					_ = meter.Save(trafficPath)
+					return
+				case <-t.C:
+					_ = meter.Save(trafficPath)
+				}
+			}
+		}()
+	}
 	adapter.begin(func(s TunnelSettings) {
 		if ready != nil {
 			ready(s, &Tunnel{ctx: ctx, control: control})
@@ -600,6 +640,7 @@ type systemDevice struct {
 	refuse6 bool
 	carry6  bool
 	v6      tun.Refuser6
+	meter   *traffic.Meter
 
 	fromApps chan []byte // read from the adapter, for the tunnel
 	inside   chan []byte // sent from a stack of this program's, for the tunnel
@@ -643,6 +684,14 @@ func (d *systemDevice) pump(ctx context.Context) {
 			continue
 		}
 		if d.routers.RouteOutbound(pkt) {
+			if d.meter != nil {
+				if _, dst, ok := ipv4Ends(pkt); ok {
+					d.meter.Add(dst, traffic.RouteProxy, uint64(len(pkt)), 0)
+				}
+				if proto, local, remote, ok := traffic.PacketFlow(pkt, false); ok {
+					d.meter.AddFlow(proto, local, remote, traffic.RouteProxy, uint64(len(pkt)), 0)
+				}
+			}
 			d.toTunnel(pkt)
 		}
 	}
@@ -745,6 +794,14 @@ func (d *systemDevice) WritePacket(pkt []byte) error {
 	}
 	if !d.routers.RouteInbound(pkt) {
 		return nil
+	}
+	if d.meter != nil {
+		if src, _, ok := ipv4Ends(pkt); ok {
+			d.meter.Add(src, traffic.RouteProxy, 0, uint64(len(pkt)))
+		}
+		if proto, local, remote, ok := traffic.PacketFlow(pkt, true); ok {
+			d.meter.AddFlow(proto, local, remote, traffic.RouteProxy, 0, uint64(len(pkt)))
+		}
 	}
 	return d.toApps(pkt)
 }

@@ -1,0 +1,22 @@
+{
+  "version": "2.9.29",
+  "notes": "上游 yamabiko 313.70 / tsubasa v1.313.70：1-RTT 后量子握手（分片传输）、流式 FEC、短包头、look 站点名、fake-TCP 传输（自动/UDP/fake-TCP），流量账本与测速经新核心重接。",
+  "publishedAt": "2026-12-29T14:16:22Z",
+  "apks": {
+    "arm64-v8a": {
+      "url": "https://dl.1122275.xyz/yamabiko-android-arm64-v8a-2.9.29.apk",
+      "size": 38557091,
+      "sha256": "6304d7040b6da205947d24fb27477d77bc623778edf1bb9545bbda9bb9f7ef7b"
+    },
+    "armeabi-v7a": {
+      "url": "https://dl.1122275.xyz/yamabiko-android-armeabi-v7a-2.9.29.apk",
+      "size": 35862733,
+      "sha256": "a0f4d5f530df1c0401e3a6b72bc4a18f388832e4e99b4ce8d42bf16285af97de"
+    },
+    "x86_64": {
+      "url": "https://dl.1122275.xyz/yamabiko-android-x86_64-2.9.29.apk",
+      "size": 41422068,
+      "sha256": "20314105cb585023b0fd94474b3910e81aff312fd4103f034e61988e0680f5d4"
+    }
+  }
+}

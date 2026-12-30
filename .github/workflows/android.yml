@@ -1,0 +1,77 @@
+name: android
+
+# The phone application on an Android emulator: the Go core bound with
+# gomobile, the Flutter application built around it, and the tunnel mode
+# started against a test exit on the runner. The application's own uid is
+# excluded from the VPN (addDisallowedApplication), so the page is fetched
+# from the shell, whose uid goes through the VPN, and the test waits for the
+# tunnel's byte counters to show it.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master, main]
+    paths:
+      - "mobile/**"
+      - "go.mod"
+      - "go.sum"
+      - ".github/workflows/android.yml"
+      - ".github/scripts/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.47.1
+          cache: true
+      - name: the core, bound for Android
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          go install golang.org/x/mobile/cmd/gobind@latest
+          go get golang.org/x/mobile/bind@latest
+          "$(go env GOPATH)/bin/gomobile" init
+          mkdir -p mobile/trial/packages/yamabiko_core/android/libs
+          "$(go env GOPATH)/bin/gomobile" bind -target=android -androidapi 24 \
+            -o mobile/trial/packages/yamabiko_core/android/libs/yamabiko.aar ./mobile
+          ls -la mobile/trial/packages/yamabiko_core/android/libs/yamabiko.aar
+          # go get has moved the checkout's go.mod/go.sum to what x/mobile asks
+          # for; the build after this is from the two files as committed.
+          git checkout -- go.mod go.sum
+      - name: the tests that need no device
+        run: |
+          go test ./...
+          cd mobile/trial
+          flutter pub get
+          flutter test
+      - name: enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: the tunnel on an emulator, against an exit on this machine
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 33
+          target: google_apis
+          arch: x86_64
+          profile: pixel_5
+          cores: 4
+          ram-size: 4096
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-audio -no-boot-anim
+          script: bash .github/scripts/android-emulator.sh

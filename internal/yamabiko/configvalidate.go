@@ -92,7 +92,7 @@ func validateYamabikoDoc(d *conf.Doc) error {
 		"calibrate", "pmtu", "verbose", "reorder",
 		"fec.enabled", "fec.harq", "cc.enabled", "cc.compete", "obfs.enabled",
 		"route.china-direct", "apps.enabled", "names.enabled", "names.auto", "names.remember",
-		"streams.tcp", "streams.udp", "streams.http3", "let-in", "gateway.enabled",
+		"streams.tcp", "streams.udp", "streams.http3", "let-in", "gateway.enabled", "traffic.lookup",
 	} {
 		if _, err := docBool(d, key); err != nil {
 			return err

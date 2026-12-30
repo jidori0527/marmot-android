@@ -75,6 +75,7 @@ var knownKeys = map[string]bool{
 	"streams.tcp": true, "streams.udp": true, "streams.http3": true,
 	"socks.allow": true, "socks.no-key": true, // and socks-keys.<device>, lanes.<lane>
 	"gateway.enabled": true, "gateway.lan": true, "mesh.dir": true, "mesh.find": true,
+	"traffic.lookup": true,
 }
 
 // prepared is what a configuration comes to before anything is started.
