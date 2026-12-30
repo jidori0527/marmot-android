@@ -53,6 +53,7 @@ var chooseEvery = time.Second
 type wayTo struct {
 	exit        string
 	rtt, varies time.Duration // no rtt: it is not known yet
+	cut         bool          // the network cuts each flow there after a few datagrams (relay.FlowsCut)
 }
 
 // wayOf is that of the exit r runs for. answers is false while nothing gets through to it.
@@ -72,23 +73,26 @@ func (r *liveRun) wayOf() (w wayTo, answers bool) {
 			w.rtt, w.varies = rtt, x.RTTVar
 		}
 	}
+	if f, ok := r.t.(interface{ FlowsCut() bool }); ok && answers {
+		w.cut = f.FlowsCut()
+	}
 	return w, answers
 }
 
 // nearest is the exit that a lane goes by, which goes by now's: of those that answer the nearest, but
-// for one that is so by no more than what either varies by.
+// for one that is so by no more than what either varies by. One whose flows are cut is farther than any.
 func nearest(now string, of []wayTo) string {
 	at := slices.IndexFunc(of, func(w wayTo) bool { return w.exit == now })
 	best := -1
 	for i, w := range of {
-		if w.rtt > 0 && (best < 0 || w.rtt < of[best].rtt) {
+		if w.rtt > 0 && (best < 0 || w.cut == of[best].cut && w.rtt < of[best].rtt || !w.cut && of[best].cut) {
 			best = i
 		}
 	}
 	switch {
 	case at < 0 && best < 0 && len(of) > 0:
 		return of[0].exit
-	case best < 0, at >= 0 && (of[at].rtt == 0 || of[at].rtt-of[best].rtt <= max(felt, of[at].varies+of[best].varies)):
+	case best < 0, at >= 0 && (of[best].cut || !of[at].cut) && (of[at].rtt == 0 || of[at].rtt-of[best].rtt <= max(felt, of[at].varies+of[best].varies)):
 		return now
 	}
 	return of[best].exit

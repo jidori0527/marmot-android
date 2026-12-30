@@ -18,7 +18,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show kReleaseMode, listEquals;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle, rootBundle;
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
@@ -29,6 +29,7 @@ import 'package:window_manager/window_manager.dart';
 import 'afar.dart';
 import 'asks.dart';
 import 'core.dart';
+import 'desktop.dart';
 import 'devicespage.dart';
 import 'editing.dart';
 import 'firststart.dart';
@@ -112,19 +113,21 @@ Future<void> main() async {
       try {
         // No title bar of the system's: the bar across the top of the panel
         // moves the window and has its buttons (windowbar.dart). A Mac's
-        // window is made so.
+        // window is made so, and the one on Linux.
         if (Platform.isMacOS) {
           _lights.value = !await windowManager.isFullScreen();
-        } else {
+        } else if (Platform.isWindows) {
           await windowManager.setTitleBarStyle(TitleBarStyle.hidden);
         }
         _windowMaximized.value = await windowManager.isMaximized();
         appWindow = _realWindow();
       } catch (_) {/* the system's title bar stays */}
       try {
+        final exe = Platform.resolvedExecutable;
         launchAtStartup.setup(
-            appName: 'yamabiko', appPath: Platform.resolvedExecutable);
-      } catch (_) {/* startup integration is optional */}
+            appName: 'yamabiko', appPath: Platform.isLinux ? quoted(exe) : exe);
+        if (Platform.isLinux && kReleaseMode) await introduce(exe);
+      } catch (_) {/* the desktop does without */}
       if (await _setupTray()) {
         await windowManager
             .setPreventClose(true); // close button -> hide to tray
@@ -156,7 +159,7 @@ Future<void> _trayAsks(int n) async {
   // A Mac's menu bar takes a picture, not an icon file, and a text beside it.
   await trayManager.setIcon(Platform.isMacOS
       ? 'assets/mark.png'
-      : 'assets/${n > 0 ? 'tray-ask' : 'tray'}.ico');
+      : 'assets/${n > 0 ? 'tray-ask' : 'tray'}.${Platform.isLinux ? 'png' : 'ico'}');
   if (Platform.isMacOS) await trayManager.setTitle(n > 0 ? '$n' : '');
   await trayManager.setToolTip(
       ['yamabiko', if (n > 0) '${tr('Waiting for an answer')} $n'].join(' · '));
@@ -1175,9 +1178,13 @@ class _HomeShellState extends State<HomeShell>
     await windowManager.focus();
   }
 
+  /// It goes on in the tray. Where there is none it ends, unless something may
+  /// be asked: another start of it brings it back then (linux/runner/main.cc).
   @override
   void onWindowClose() async {
-    await windowManager.hide(); // minimise to tray instead of quitting
+    await (_asks.on || await trayShown()
+        ? windowManager.hide()
+        : windowManager.destroy());
   }
 
   @override

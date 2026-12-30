@@ -448,7 +448,11 @@ class _RuleTableState extends State<RuleTable> {
                             Row(
                                 spacing: 8,
                                 children: [Expanded(child: to), ask]),
-                            Wrap(spacing: 8, runSpacing: 8, children: more),
+                            Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: more),
                           ])
                     : Row(
                         spacing: 8,

@@ -9,8 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
-	"strconv"
 	"sync"
+	"sync/atomic"
 
 	"github.com/AFK-in-RL/tsubasa/memory"
 )
@@ -22,28 +22,33 @@ import (
 const (
 	memorySpare  = 5 << 20  // behind the runtime's limit, its almost_full: it goes over that for a moment, and the rest of the process takes some
 	memoryLeast  = 16 << 20 // that a tunnel can do with
+	memoryWall   = 7 << 20  // with less than this left nothing new is taken
 	memoryUntold = 34 << 20 // what the runtime is to do with where the system does not say
 )
 
 // watchMemory has the runtime keep within what left says is left to this process, asked again
 // after each collection of garbage: what the system's own part takes comes and goes. It tells
-// low the least there has been.
+// low the least there has been. In between the system is asked before more is taken (memory.Take).
 func watchMemory(left func() int64, low func(int64)) (stop func()) {
-	least := int64(math.MaxInt64)
-	look := func() {
+	var least atomic.Int64
+	least.Store(math.MaxInt64)
+	ask := func() int64 {
 		n := left()
-		if n <= 0 {
-			debug.SetMemoryLimit(memoryUntold)
-			return
-		}
-		debug.SetMemoryLimit(max(int64(memory.Held())+n-memorySpare, memoryLeast))
-		if n < least {
-			least = n
+		if was := least.Load(); n > 0 && n < was && least.CompareAndSwap(was, n) {
 			low(n)
 		}
+		return n
 	}
-	look()
-	return memory.EachCollection(look)
+	over := memory.Follow(func() int64 {
+		if n := ask(); n > 0 {
+			return n
+		}
+		return memoryUntold + memorySpare - int64(memory.Held())
+	}, memorySpare, memoryLeast)
+	if ask() > 0 {
+		memory.From(ask, memoryWall)
+	}
+	return func() { over(); memory.From(nil, 0) }
 }
 
 // word is what a run leaves in a directory until its eop: the least memory that was left to
@@ -68,7 +73,7 @@ func leaveWord(dir string) *word {
 			how = string(b[:min(len(b), 1000)])
 		}
 		if len(low) > 0 {
-			how = fmt.Sprintf("%s MB of memory were left to it at the least, and %s", low, how)
+			how = fmt.Sprintf("%s, and %s", low, how)
 		}
 		log.Printf("yamabiko: the last run broke off: %s", how)
 	}
@@ -89,7 +94,7 @@ func (w *word) tell(left int64) {
 	defer w.mu.Unlock()
 	if left >>= 20; !w.over && left < w.said {
 		w.said = left
-		_ = os.WriteFile(w.low, []byte(strconv.FormatInt(left, 10)), 0o600)
+		_ = os.WriteFile(w.low, fmt.Appendf(nil, "%d MB of memory were left to it at the least, when it held %d by its own count", left, memory.Held()>>20), 0o600)
 	}
 }
 

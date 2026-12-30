@@ -53,7 +53,9 @@ transport    = "udp"        # udp | faketcp | faketcp-auto
 # the server (one older than 312.25 needs -look quic and -look-site). In a share link: look=quic
 # Under transport = "faketcp" it is look = "tls": a browser's TLS handshake.
 # look      = "quic"
-# look-name = "www.example.org" # a site of your own, that serves HTTP/3; left out, one is chosen, and changed where the network cuts it off
+# look-name = "www.example.org" # a site of your own, that serves HTTP/3; left out, one is chosen, and changed where the network cuts it off.
+                            # Several, with commas: one that gets through is used
+# renew-flows = false       # with a look: where the network cuts a connection, make the session anew and do not go on by another
 
 # ── TUN interface (TUN mode) ─────────────────────────────────────────────────
 tun-addr = "10.9.0.2/24"    # this client's inner address (distinct per client); with route.ipv6 = "tunnel", its IPv6 one after a comma: "10.9.0.2/24,fd09::2/64"

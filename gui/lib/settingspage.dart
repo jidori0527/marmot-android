@@ -90,12 +90,15 @@ String? nodeProblem(Map<String, dynamic> n) {
   return null;
 }
 
-/// What there is to say of the site a visit goes to, [cut] being those that
-/// the network does not let through.
-String siteHelp(Object? site, Object? cut) =>
-    cut is List && cut.contains('${site ?? ''}'.trim())
-        ? tr('The network cuts this one off: another is visited.')
-        : tr('Empty: chosen, and changed where the network cuts it off.');
+/// What there is to say of the site a visit goes to, or of several, [cut]
+/// being those that the network does not let through.
+String siteHelp(Object? site, Object? cut) {
+  final sites = '${site ?? ''}'.split(RegExp(r'[,\s]+')).where((s) => s != '');
+  return cut is List && sites.isNotEmpty && sites.every(cut.contains)
+      ? tr('The network cuts this one off: another is visited.')
+      : tr('Empty: chosen, and changed where the network cuts it off. Of '
+          'several, with commas, one that gets through is used.');
+}
 
 /// What a session can be dressed as: one of these, since the last leaves the
 /// obfuscation nothing to hide.
@@ -1798,6 +1801,13 @@ class _SettingsViewState extends State<SettingsView> with Editing {
                 'connections go on across it. Empty: 15 minutes for one that '
                 'looks like a visit to a site, never for another. 0: never.'),
             whenEmpty: looks ? '15m' : ''),
+        if (looks)
+          _switch(
+              'renew_flows',
+              tr('When a flow is cut, go on by another'),
+              tr('Some networks end each after a few dozen packets. Off, the '
+                  'session is made anew.'),
+              whenAbsent: true),
         _duration('keepalive', tr('Keepalive every'),
             tr('What an idle session sends so that the path keeps it.')),
         _number('mtu', tr('Largest datagram'), null, unit: 'B'),

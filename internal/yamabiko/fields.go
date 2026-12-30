@@ -108,6 +108,7 @@ type cfgFields struct {
 	ReorderHold  string `json:"reorder_hold"`  // as 40ms: how long a missing datagram is waited for
 	ReorderDepth int    `json:"reorder_depth"` // how many datagrams ahead of a missing one are held
 	Paths        int    `json:"paths"`
+	RenewFlows   *bool  `json:"renew_flows,omitempty"`    // whether a path goes on by another flow when its own is cut
 	AppsSmartDNS string `json:"apps_smart_dns,omitempty"` // the resolver a proxy asks; absent stays absent
 	// The names desk ([names]). Absent fields leave the key out of the file,
 	// so that its default holds; a client that does not know them does not
@@ -222,6 +223,7 @@ func fieldsFromDoc(d *conf.Doc) cfgFields {
 		ReorderHold:    d.Str("reorder-hold", ""),
 		ReorderDepth:   d.Int("reorder-depth", 0),
 		Paths:          d.Int("paths", 1),
+		RenewFlows:     boolField(d, "renew-flows"),
 		AppsSmartDNS:   proxyDNSField(d),
 		NamesEnabled:   boolField(d, "names.enabled"),
 		NamesAuto:      boolField(d, "names.auto"),
@@ -433,6 +435,9 @@ func composeTOML(f cfgFields, password string) string {
 	}
 	if f.Paths > 1 {
 		fmt.Fprintf(&b, "paths     = %d\n", f.Paths)
+	}
+	if f.RenewFlows != nil {
+		fmt.Fprintf(&b, "renew-flows = %v\n", *f.RenewFlows)
 	}
 	if f.Keepalive != "" {
 		fmt.Fprintf(&b, "keepalive = %s\n", q(f.Keepalive))

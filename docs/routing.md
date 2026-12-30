@@ -338,6 +338,9 @@ names of the same site as well, and across restarts. After six hours another
 probe looks, and nobody waits for it unless the site was not asked for in
 more than a day.
 
+A name that only your own network can know, `nas.lan` or one under `.home.arpa`, `.local` and
+the like, is asked of that network's resolver and goes direct.
+
 A site it gets wrong needs one rule. `[names]` has `auto = false` to turn the
 probe off, after which only rules decide about names. More on it is in the
 README, under *How names are sorted*.

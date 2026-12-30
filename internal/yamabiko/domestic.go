@@ -3,10 +3,13 @@
 package yamabiko
 
 import (
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -122,6 +125,19 @@ func domesticNow(list []names.Server, out func() (iface, gateway string)) func()
 			by, via, list = iface, gw, systemDomestic(max(index, 1), iface)
 		}
 		return list
+	}
+}
+
+// nearOf is names.Options.Near for a machine whose own network has asks for its resolvers. A name that the internet is not to
+// have is asked of those of them that are on a home network: one on the internet knows no more of it than another.
+func nearOf(asks func() []names.Server, outside func(ctx context.Context, network, address string) (net.Conn, error)) func(name string) names.Resolver {
+	return func(name string) names.Resolver {
+		if !names.Kept(name) {
+			return nil
+		}
+		return &names.Upstream{Current: func() []names.Server {
+			return slices.DeleteFunc(slices.Clone(asks()), func(s names.Server) bool { return !s.Addr.Addr().IsPrivate() && !s.Addr.Addr().IsLinkLocalUnicast() })
+		}, Dial: outside}
 	}
 }
 

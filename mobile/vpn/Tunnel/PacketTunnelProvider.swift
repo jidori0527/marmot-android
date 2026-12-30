@@ -193,8 +193,10 @@ final class PacketTunnelProvider: NEPacketTunnelProvider {
   private func read() {
     packetFlow.readPackets { [weak self] packets, _ in
       guard let self, self.reading else { return }
-      for packet in packets {
-        MobileInputPacket(packet)
+      autoreleasepool {  // or they are the queue's to let go of, when it has a moment
+        for packet in packets {
+          MobileInputPacket(packet)
+        }
       }
       self.read()
     }

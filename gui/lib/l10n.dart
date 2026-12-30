@@ -49,10 +49,15 @@ String tr(String english, [Map<String, Object?> args = const {}]) {
   });
 }
 
-/// Whether the panel is on a Mac, and what it calls the system that yamabiko can
-/// be a service of.
+/// Whether the panel is on a Mac, or on Linux, and what it calls the system that
+/// yamabiko can be a service of.
 bool get onMac => defaultTargetPlatform == TargetPlatform.macOS;
-String get system => onMac ? 'macOS' : 'Windows';
+bool get onLinux => defaultTargetPlatform == TargetPlatform.linux;
+String get system => onMac
+    ? 'macOS'
+    : onLinux
+        ? 'Linux'
+        : 'Windows';
 
 /// parseLang reads what saveLang wrote: a language's code. Anything else is
 /// null, and the panel is in English.
@@ -292,6 +297,7 @@ const Map<String, String> ja = {
   'As its address': 'アドレスに従う',
   'served domestically, by a probe': '国内から配信（プローブで判定）',
   'served from abroad, by a probe': '国外から配信（プローブで判定）',
+  "a name of this network's own": 'このネットワーク内の名前',
   'served domestically, as the rest of its site': '国内から配信（同じサイトに合わせて）',
   'served from abroad, as the rest of its site': '国外から配信（同じサイトに合わせて）',
   'no rule covers it': '該当するルールなし',
@@ -768,8 +774,8 @@ const Map<String, String> ja = {
   'As a visit to a site': 'サイトの閲覧に見せる',
   'None': 'なし',
   'Site': 'サイト',
-  'Empty: chosen, and changed where the network cuts it off.':
-      '空欄の場合は自動で選び、遮断されると切り替えます。',
+  'Empty: chosen, and changed where the network cuts it off. Of several, with commas, one that gets through is used.':
+      '空欄の場合は自動で選び、遮断されると切り替えます。カンマ区切りで複数入力すると、通るものを使います。',
   'The network cuts this one off: another is visited.':
       'このサイト名はネットワークに遮断されるため、別のサイトを使用しています。',
   'Paths and sessions': '経路とセッション',
@@ -778,6 +784,9 @@ const Map<String, String> ja = {
   'A new session about every': '新しいセッションに切り替える間隔（おおよそ）',
   'From fresh source ports, with a handshake of its own; connections go on across it. Empty: 15 minutes for one that looks like a visit to a site, never for another. 0: never.':
       '新しい送信元ポートと独自のハンドシェイクで作り直します。接続はそのまま続きます。空欄：サイトの閲覧に見せるものは約 15 分、それ以外は切り替えない。0：切り替えない。',
+  'When a flow is cut, go on by another': 'フローが切られたら別のフローで続ける',
+  'Some networks end each after a few dozen packets. Off, the session is made anew.':
+      '数十パケットでフローを切るネットワークがあります。オフの場合、切られるとセッションを作り直します。',
   'Keepalive every': 'キープアライブの間隔',
   'What an idle session sends so that the path keeps it.':
       'アイドル中のセッションを経路に保持させるために送ります。',
@@ -1209,6 +1218,7 @@ const Map<String, String> zh = {
   'As its address': '按地址',
   'served domestically, by a probe': '境内（探测判定）',
   'served from abroad, by a probe': '境外（探测判定）',
+  "a name of this network's own": '本地网络自己的域名',
   'served domestically, as the rest of its site': '境内（与同站点一致）',
   'served from abroad, as the rest of its site': '境外（与同站点一致）',
   'no rule covers it': '没有匹配的规则',
@@ -1671,8 +1681,8 @@ const Map<String, String> zh = {
   'As a visit to a site': '伪装为访问网站',
   'None': '无',
   'Site': '网站',
-  'Empty: chosen, and changed where the network cuts it off.':
-      '留空则自动选择，被拦截时自动更换。',
+  'Empty: chosen, and changed where the network cuts it off. Of several, with commas, one that gets through is used.':
+      '留空则自动选择，被拦截时自动更换。可填多个，用逗号隔开，自动选用能通过的。',
   'The network cuts this one off: another is visited.': '该网站名被网络拦截，已改用其他网站。',
   'Paths and sessions': '路径与会话',
   'Each has its own source port, which routers may send another way. Traffic takes all that add speed.':
@@ -1680,6 +1690,9 @@ const Map<String, String> zh = {
   'A new session about every': '更换会话的间隔（大约）',
   'From fresh source ports, with a handshake of its own; connections go on across it. Empty: 15 minutes for one that looks like a visit to a site, never for another. 0: never.':
       '更换源端口并重新握手，已有连接不受影响。留空：伪装为访问网站时约 15 分钟，其他情况不更换。0：不更换。',
+  'When a flow is cut, go on by another': '一条流被切断时，换一条继续',
+  'Some networks end each after a few dozen packets. Off, the session is made anew.':
+      '有的网络让每条流只通过几十个包就切断。关闭后，切断时重建会话。',
   'Keepalive every': '保活间隔',
   'What an idle session sends so that the path keeps it.':
       '空闲时发送，使途中的网络设备保留该会话。',

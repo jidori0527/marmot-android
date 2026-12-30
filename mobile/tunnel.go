@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/AFK-in-RL/tsubasa/memory"
 	"github.com/AFK-in-RL/tsubasa/relay"
 	"github.com/AFK-in-RL/yamabiko/internal/yamabiko"
 )
@@ -181,7 +182,7 @@ func InputPacket(packet []byte) {
 	tunnel.Lock()
 	in := tunnel.in
 	tunnel.Unlock()
-	if in == nil {
+	if in == nil || len(packet) > brief && !memory.Take(len(packet)) {
 		return
 	}
 	handOver(in, packet)
@@ -230,6 +231,8 @@ func handOver(in chan *[]byte, packet []byte) {
 		packets.Put(b)
 	}
 }
+
+const brief = 256 // an acknowledgement, say, that lets go of more than it takes
 
 // packets is room for those of the applications.
 var packets = sync.Pool{New: func() any { b := make([]byte, 0, 1600); return &b }}
